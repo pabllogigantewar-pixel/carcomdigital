@@ -1,1348 +1,1641 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Sistema de Comanda & Cardápio</title>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#08080a" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>Storm VR — Hand Pinch & Skeleton Spatial OS</title>
+
+  <!-- Three.js para referência espacial sem piso -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- MediaPipe Hands para rastreamento das 2 mãos e esqueleto -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
   <style>
     :root {
-      --bg-body: #f0f2f5;
-      --text-main: #1c1e21;
-      --card-bg: #ffffff;
-      --border-color: #e1e4e8;
-      --header-bg: #c0392b;
-      --tab-bg: #e4e6eb;
-      --tab-text: #606770;
-      --mesa-livre-bg: #ffffff;
-      --mesa-ocupada-bg: #fff8f8;
-      --mesa-ocupada-border: #c0392b;
-      --mesa-fechada-bg: #ebf5fb;
-      --mesa-fechada-border: #2980b9;
-      --mesa-fechada-text: #2980b9;
+      --bg: #08080a;
+      --panel: rgba(16, 16, 20, 0.86);
+      --border: rgba(255, 255, 255, 0.26);
+      --text: #f8fafc;
+      --muted: #a1a1aa;
+      --white: #ffffff;
+      --black: #09090b;
+      --click-green: #22c55e;
+      --warn-amber: #f59e0b;
     }
 
-    body.dark-mode {
-      --bg-body: #18191a;
-      --text-main: #e4e6eb;
-      --card-bg: #242526;
-      --border-color: #3a3b3c;
-      --header-bg: #801d13;
-      --tab-bg: #3a3b3c;
-      --tab-text: #b0b3b8;
-      --mesa-livre-bg: #242526;
-      --mesa-ocupada-bg: #3a1c1c;
-      --mesa-ocupada-border: #e74c3c;
-      --mesa-fechada-bg: #1c2d3d;
-      --mesa-fechada-border: #3498db;
-      --mesa-fechada-text: #5dade2;
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
     }
 
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-    body { background-color: var(--bg-body); color: var(--text-main); padding-bottom: 70px; transition: background-color 0.2s; }
-    header { background-color: var(--header-bg); color: #fff; padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; z-index: 100; box-shadow: 0 2px 4px rgba(0,0,0,0.15); }
-    header h1 { font-size: 1.1rem; font-weight: 700; }
-    .theme-toggle-btn { background: rgba(255,255,255,0.2); border: none; color: #fff; padding: 6px 12px; border-radius: 20px; font-size: 0.8rem; font-weight: 600; cursor: pointer; }
+    html, body {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      touch-action: none;
+    }
 
-    .container { padding: 12px; max-width: 600px; margin: 0 auto; }
-    
-    .tabs { display: flex; gap: 4px; margin-bottom: 12px; background: var(--tab-bg); padding: 4px; border-radius: 8px; overflow-x: auto; }
-    .tab-btn { flex: 1; min-width: 80px; border: none; background: transparent; padding: 8px 4px; font-size: 0.8rem; font-weight: 600; border-radius: 6px; cursor: pointer; color: var(--tab-text); white-space: nowrap; }
-    .tab-btn.active { background: var(--card-bg); color: #c0392b; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
-    body.dark-mode .tab-btn.active { color: #ff7675; }
+    /* Câmera Passthrough */
+    #camera-feed {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      object-fit: cover;
+      z-index: 1;
+      transition: opacity 0.25s ease;
+    }
 
-    .grid-mesas { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-    .card-mesa { background-color: var(--mesa-livre-bg); border-radius: 8px; padding: 12px 4px; text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,0.06); cursor: pointer; border: 2px solid var(--border-color); user-select: none; }
-    .card-mesa.ocupada { border-color: var(--mesa-ocupada-border); background-color: var(--mesa-ocupada-bg); }
-    .card-mesa.fechada { border-color: var(--mesa-fechada-border); background-color: var(--mesa-fechada-bg); }
-    .card-mesa strong { display: block; font-size: 0.9rem; }
-    .card-mesa span { display: block; font-size: 0.72rem; color: var(--tab-text); margin-top: 2px; font-weight: 600; }
-    .card-mesa.ocupada span { color: #c0392b; }
-    body.dark-mode .card-mesa.ocupada span { color: #ff7675; }
-    .card-mesa.fechada span { color: var(--mesa-fechada-text); }
+    #camera-feed.mirror {
+      transform: scaleX(-1);
+    }
 
-    .filtros-categoria { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 8px; margin-bottom: 10px; }
-    .btn-cat { background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-main); padding: 6px 12px; border-radius: 20px; font-size: 0.78rem; font-weight: 600; white-space: nowrap; cursor: pointer; }
-    .btn-cat.active { background: #c0392b; color: #fff; border-color: #c0392b; }
+    /* Camada 3D sem base/chão */
+    #vr-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 2;
+      pointer-events: none;
+    }
 
-    .cardapio-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 16px; }
-    .item-cardapio { background: var(--card-bg); padding: 10px; border-radius: 6px; box-shadow: 0 1px 2px rgba(0,0,0,0.05); cursor: pointer; border: 1px solid var(--border-color); display: flex; flex-direction: column; justify-content: space-between; min-height: 65px; }
-    .item-cardapio strong { font-size: 0.82rem; margin-bottom: 4px; line-height: 1.2; }
-    .item-cardapio span { color: #27ae60; font-weight: 700; font-size: 0.8rem; }
+    /* Camada de desenho do esqueletinho das mãos */
+    #overlay-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 25;
+      pointer-events: none;
+    }
 
-    .card-painel { background: var(--card-bg); padding: 12px; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); margin-bottom: 12px; border: 1px solid var(--border-color); }
-    .lista-pedidos { list-style: none; margin-top: 8px; border-top: 1px dashed var(--border-color); padding-top: 8px; }
-    .lista-pedidos li { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; font-size: 0.85rem; }
-    .btn-item-acao { background: none; border: none; font-size: 0.95rem; cursor: pointer; padding: 2px 4px; margin-left: 4px; }
-    .badge-status { font-size: 0.65rem; padding: 2px 5px; border-radius: 6px; font-weight: 700; text-transform: uppercase; }
-    .badge-pendente { background: #fff3cd; color: #856404; }
-    .badge-impresso { background: #d4edda; color: #155724; }
+    /* Espaço de janelas */
+    #spatial-stage {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      perspective: 1100px;
+      overflow: hidden;
+    }
 
-    .btn-acao { width: 100%; border: none; padding: 12px; border-radius: 8px; font-size: 0.9rem; font-weight: 700; cursor: pointer; margin-bottom: 8px; }
-    .btn-novos { background-color: #2980b9; color: #fff; }
-    .btn-fechar { background-color: #d35400; color: #fff; }
-    .btn-pagar { background-color: #27ae60; color: #fff; }
-    .btn-limpar-mesa { background-color: #e74c3c; color: #fff; }
-    .btn-voltar { background: none; border: none; color: #c0392b; font-size: 0.9rem; font-weight: 700; cursor: pointer; margin-bottom: 10px; }
-    body.dark-mode .btn-voltar { color: #ff7675; }
+    #spatial-world {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      transform-style: preserve-3d;
+      will-change: transform;
+    }
 
-    .modal-overlay { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.6); z-index: 200; justify-content: center; align-items: flex-end; }
-    .modal-content { background: var(--card-bg); color: var(--text-main); width: 100%; max-width: 500px; border-radius: 16px 16px 0 0; padding: 16px; max-height: 88vh; overflow-y: auto; }
-    .form-group { margin-bottom: 10px; }
-    .form-group label { display: block; font-size: 0.8rem; font-weight: 700; margin-bottom: 4px; }
-    .form-control { width: 100%; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--card-bg); color: var(--text-main); font-size: 0.88rem; }
+    /* Janelas espaciais com pivô superior para balanço pendurado */
+    .vr-window {
+      position: absolute;
+      width: 340px;
+      max-width: 85vw;
+      background: var(--panel);
+      backdrop-filter: blur(20px) saturate(140%);
+      -webkit-backdrop-filter: blur(20px) saturate(140%);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      box-shadow: 0 22px 55px rgba(0, 0, 0, 0.78);
+      overflow: hidden;
+      transform-origin: 50% 0%;
+      will-change: left, top, transform;
+    }
 
-    #area-cupom { display: none; }
-    @media print {
-      body * { visibility: hidden; }
-      #area-cupom, #area-cupom * { visibility: visible; }
-      #area-cupom { display: block !important; position: absolute; left: 0; top: 0; width: 100%; max-width: 58mm; font-size: 11px; color: #000; font-family: monospace; line-height: 1.3; }
-      .cupom-item { margin-bottom: 8px; }
-      .cupom-item strong { display: block; font-size: 12px; }
-      .nao-imprimir { display: none !important; }
+    .vr-window.swinging {
+      border-color: var(--white);
+      box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.55), 0 28px 65px rgba(0, 0, 0, 0.92);
+    }
+
+    .vr-win-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 12px;
+      background: rgba(255, 255, 255, 0.07);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+      cursor: grab;
+    }
+
+    .vr-win-title {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .vr-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--white);
+    }
+
+    .vr-win-actions {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .vr-win-btn {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--white);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .vr-win-body {
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .vr-grab-footer {
+      height: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(0, 0, 0, 0.28);
+      cursor: grab;
+    }
+
+    .vr-grab-pill {
+      width: 56px;
+      height: 3px;
+      border-radius: 99px;
+      background: rgba(255, 255, 255, 0.5);
+    }
+
+    /* HUD Superior */
+    #top-bar {
+      position: fixed;
+      top: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      border-radius: 999px;
+      background: rgba(12, 12, 16, 0.85);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--border);
+      max-width: 92vw;
+      overflow-x: auto;
+    }
+
+    .hud-tag {
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.1em;
+      padding: 0 6px;
+      border-right: 1px solid rgba(255, 255, 255, 0.2);
+      white-space: nowrap;
+    }
+
+    .hud-btn {
+      background: rgba(255, 255, 255, 0.1);
+      color: var(--white);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 999px;
+      padding: 6px 11px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .hud-btn.active {
+      background: var(--white);
+      color: var(--black);
+      border-color: var(--white);
+    }
+
+    /* Botão de sair da tela cheia */
+    #btn-exit-fullscreen {
+      position: fixed;
+      top: 10px;
+      right: 12px;
+      z-index: 35;
+      background: rgba(24, 24, 28, 0.9);
+      color: var(--white);
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    /* Dock inferior */
+    #dock {
+      position: fixed;
+      bottom: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      border-radius: 20px;
+      background: rgba(12, 12, 16, 0.88);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--border);
+      max-width: 96vw;
+      overflow-x: auto;
+    }
+
+    .dock-btn {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      padding: 7px 11px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--white);
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .dock-btn:active {
+      background: var(--white);
+      color: var(--black);
+    }
+
+    /* Bolinha das 2 mãos — Amarela enquanto confirma pinça, VERDE ao clicar */
+    .hand-cursor {
+      position: fixed;
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      border: 2.5px solid var(--white);
+      background: rgba(255, 255, 255, 0.18);
+      transform: translate(-50%, -50%);
+      z-index: 60;
+      pointer-events: none;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      font-size: 9px;
+      font-weight: 800;
+      color: var(--white);
+      transition: width 0.07s ease, height 0.07s ease, background-color 0.07s ease, border-color 0.07s ease, box-shadow 0.07s ease;
+    }
+
+    .hand-cursor.arming {
+      width: 25px;
+      height: 25px;
+      border-color: var(--warn-amber);
+      background-color: rgba(245, 158, 11, 0.35);
+    }
+
+    .hand-cursor.pinch {
+      width: 20px;
+      height: 20px;
+      border-color: #86efac;
+      background-color: var(--click-green);
+      color: #052e16;
+      box-shadow: 0 0 22px var(--click-green), 0 0 8px #ffffff;
+    }
+
+    /* Botão Flutuante que aparece quando você clica no espaço livre */
+    #vr-floating-action {
+      position: fixed;
+      z-index: 65;
+      background: rgba(14, 14, 18, 0.96);
+      backdrop-filter: blur(18px);
+      border: 1.5px solid var(--white);
+      border-radius: 16px;
+      padding: 8px;
+      display: none;
+      flex-direction: column;
+      gap: 6px;
+      min-width: 175px;
+      box-shadow: 0 18px 45px rgba(0, 0, 0, 0.92);
+      transform: translate(-50%, -50%);
+    }
+
+    .fab-header {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      text-align: center;
+      padding-bottom: 4px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+    }
+
+    .fab-btn {
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      color: var(--white);
+      padding: 7px 10px;
+      border-radius: 10px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: left;
+    }
+
+    .fab-btn.primary {
+      background: var(--white);
+      color: var(--black);
+    }
+
+    /* Ondinha verde de confirmação de clique */
+    .click-ripple {
+      position: fixed;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      border: 2.5px solid var(--click-green);
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      z-index: 70;
+      animation: rippleAnim 0.45s ease-out forwards;
+    }
+
+    @keyframes rippleAnim {
+      0% { width: 10px; height: 10px; opacity: 1; }
+      100% { width: 56px; height: 56px; opacity: 0; }
+    }
+
+    /* Badge de ação / status */
+    #action-badge {
+      position: fixed;
+      top: 52px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 45;
+      background: rgba(255, 255, 255, 0.94);
+      color: var(--black);
+      padding: 5px 14px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 800;
+      display: none;
+      pointer-events: none;
+      max-width: 90vw;
+      text-align: center;
+    }
+
+    /* Componentes dos Aplicativos */
+    .row {
+      display: flex;
+      gap: 6px;
+    }
+
+    .input-box {
+      flex: 1;
+      background: rgba(0, 0, 0, 0.55);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 8px;
+      padding: 6px 9px;
+      color: var(--white);
+      font-size: 12px;
+      outline: none;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+
+    .btn-go {
+      background: var(--white);
+      color: var(--black);
+      border: none;
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .btn-mini {
+      background: rgba(255, 255, 255, 0.1);
+      color: var(--white);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 8px;
+      padding: 5px 9px;
+      font-size: 11px;
+      cursor: pointer;
+    }
+
+    .frame-view {
+      width: 100%;
+      height: 165px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: #ffffff;
+    }
+
+    textarea.note-box {
+      width: 100%;
+      height: 130px;
+      background: rgba(0, 0, 0, 0.5);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 10px;
+      padding: 8px;
+      color: var(--white);
+      font-size: 12px;
+      resize: none;
+      outline: none;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+
+    .calc-disp {
+      background: rgba(0, 0, 0, 0.65);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 8px;
+      padding: 8px 10px;
+      text-align: right;
+      font-family: monospace;
+      font-size: 18px;
+      font-weight: 700;
+    }
+
+    .calc-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 5px;
+    }
+
+    .calc-btn {
+      padding: 9px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--white);
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .calc-btn:active {
+      background: var(--white);
+      color: var(--black);
+    }
+
+    .stat-line {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      font-family: monospace;
+      background: rgba(255, 255, 255, 0.06);
+      padding: 6px 8px;
+      border-radius: 7px;
+      gap: 8px;
+    }
+
+    /* Tela Inicial */
+    #start-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: radial-gradient(circle at center, #18181d 0%, #070709 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .start-box {
+      max-width: 500px;
+      width: 100%;
+      background: rgba(22, 22, 26, 0.94);
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      border-radius: 22px;
+      padding: 22px;
+      text-align: center;
+    }
+
+    .start-box h1 {
+      font-size: 21px;
+      font-weight: 800;
+      margin-bottom: 8px;
+    }
+
+    .start-box p {
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.5;
+      margin-bottom: 16px;
+    }
+
+    .btn-start {
+      width: 100%;
+      padding: 13px;
+      border-radius: 12px;
+      border: none;
+      background: var(--white);
+      color: var(--black);
+      font-size: 14px;
+      font-weight: 800;
+      letter-spacing: 0.05em;
+      cursor: pointer;
     }
   </style>
 </head>
 <body>
 
-  <header class="nao-imprimir">
-    <h1>Comanda & Cardápio Digital</h1>
-    <button class="theme-toggle-btn" onclick="alternarTema()" id="btn-tema">🌙 Escuro</button>
-  </header>
-
-  <div class="container nao-imprimir">
-    <div class="tabs">
-      <button class="tab-btn active" onclick="trocarAba('todas')">Mesas (50)</button>
-      <button class="tab-btn" onclick="trocarAba('abertas')">Abertas</button>
-      <button class="tab-btn" onclick="trocarAba('aguardando')">Aguardando Pgto</button>
-      <button class="tab-btn" onclick="trocarAba('historico')">Histórico</button>
-      <button class="tab-btn" onclick="solicitarAcessoAdmin()">⚙️ Cardápio</button>
-    </div>
-
-    <!-- TELA MESAS -->
-    <div id="view-mesas">
-      <div class="grid-mesas" id="grid-mesas"></div>
-    </div>
-
-    <!-- TELA HISTÓRICO -->
-    <div id="view-historico" style="display: none;">
-      <div id="lista-historico"></div>
-      <button class="btn-acao" style="background:#e74c3c; color:#fff; margin-top:10px;" onclick="limparHistorico()">Limpar Histórico</button>
-    </div>
-
-    <!-- TELA COMANDA -->
-    <div id="view-comanda" style="display: none;">
-      <button class="btn-voltar" onclick="voltarParaMesas()">← Voltar às Mesas</button>
-      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-        <h3 id="comanda-titulo-mesa">Mesa --</h3>
-        <span id="comanda-badge-status" class="badge-status"></span>
-      </div>
-
-      <!-- ITENS DA MESA PRIMEIRO -->
-      <div class="card-painel">
-        <h4>Itens na Mesa</h4>
-        <ul class="lista-pedidos" id="lista-pedidos-mesa"></ul>
-        <div style="text-align: right; margin-top: 8px; font-size: 0.85rem; color: var(--tab-text);" id="subtotal-mesa">Subtotal: R$ 0,00</div>
-        <div style="text-align: right; font-size: 0.85rem; color: var(--tab-text);" id="taxa-mesa">Taxa de Serviço (10%): R$ 0,00</div>
-        <div style="text-align: right; font-weight: 700; font-size: 1.15rem; margin-top: 4px; color:#27ae60;" id="total-mesa">Total: R$ 0,00</div>
-      </div>
-
-      <!-- BOTÃO PARA ABRIR OPÇÃO DE ADICIONAR ITENS -->
-      <button class="btn-acao" style="background:#34495e; color:#fff;" id="btn-toggle-cardapio" onclick="toggleSecaoCardapio()">➕ Adicionar Produtos à Mesa</button>
-
-      <!-- SEÇÃO DO CARDÁPIO (EXPANSÍVEL) -->
-      <div class="card-painel" id="secao-adicionar-cardapio" style="display: none;">
-        <h4 style="margin-bottom: 8px;">Cardápio</h4>
-        <div class="filtros-categoria" id="botoes-categorias-comanda"></div>
-        <div class="cardapio-grid" id="grid-itens-comanda"></div>
-      </div>
-
-      <!-- AÇÕES DA COMANDA -->
-      <div id="acoes-comanda">
-        <button class="btn-acao btn-novos" onclick="imprimirNovosItens()">🖨️ Enviar / Imprimir Apenas Novos Itens</button>
-        <button class="btn-acao btn-fechar" id="btn-fechar-mesa" onclick="fecharMesaEImprimir()">📄 Imprimir Conta & Fechar Mesa (Aguardar Pgto)</button>
-        <button class="btn-acao btn-pagar" id="btn-confirmar-pagamento" style="display: none;" onclick="confirmarPagamentoMesa()">💰 Confirmar Pagamento & Liberar Mesa</button>
-        <button class="btn-acao btn-limpar-mesa" onclick="limparMesaTotal()">🗑️ Limpar Mesa (Cancelar / Abrir Mesa)</button>
-      </div>
-    </div>
-
-    <!-- TELA ADMIN / GERENCIAMENTO -->
-    <div id="view-admin" style="display: none;">
-      <button class="btn-voltar" onclick="trocarAba('todas')">← Voltar às Mesas</button>
-      <div class="card-painel">
-        <h4 style="margin-bottom: 10px;">Adicionar / Editar Produto</h4>
-        <input type="hidden" id="admin-item-id">
-        <div class="form-group">
-          <label>Nome do Produto</label>
-          <input type="text" class="form-control" id="admin-nome">
-        </div>
-        <div class="form-group">
-          <label>Categoria</label>
-          <input type="text" class="form-control" id="admin-categoria">
-        </div>
-        <div class="form-group">
-          <label>Preço Base / Único (R$)</label>
-          <input type="number" step="0.01" class="form-control" id="admin-preco">
-        </div>
-        <div class="form-group">
-          <label>Preço P (Se aplicável)</label>
-          <input type="number" step="0.01" class="form-control" id="admin-preco-p">
-        </div>
-        <div class="form-group">
-          <label>Preço G / P2 (Se aplicável)</label>
-          <input type="number" step="0.01" class="form-control" id="admin-preco-g">
-        </div>
-        <div class="form-group">
-          <label>Preço GG (Se aplicável)</label>
-          <input type="number" step="0.01" class="form-control" id="admin-preco-gg">
-        </div>
-        <div class="form-group">
-          <label>Tipo de Item</label>
-          <select class="form-control" id="admin-tipo">
-            <option value="simples">Padrão / Simples</option>
-            <option value="pizza">Pizza (Com tamanhos e múltiplos sabores)</option>
-            <option value="refeicao">Refeição (P/1, P/2 e Escolha de Arroz/Acompanhamento)</option>
-            <option value="suco">Suco (Escolha de Sabor e Formato)</option>
-          </select>
-        </div>
-        <button class="btn-acao" style="background:#27ae60; color:#fff;" onclick="salvarProdutoAdmin()">Salvar Produto</button>
-        <button class="btn-acao" style="background:#7f8c8d; color:#fff;" onclick="limparFormAdmin()">Limpar Formulário</button>
-      </div>
-
-      <div class="card-painel">
-        <h4>Produtos Cadastrados</h4>
-        <div id="lista-admin-cardapio" style="margin-top: 10px;"></div>
-      </div>
+  <!-- TELA INICIAL -->
+  <div id="start-overlay">
+    <div class="start-box">
+      <h1>STORM VR • HAND PINCH OS</h1>
+      <p>
+        • <strong>Esqueletinho das 2 mãos</strong> na tela com rastreamento completo.<br>
+        • <strong>Pinça sem clique acidental</strong>: estabilize os dedos e a bolinha fica <strong>verde</strong> ao clicar.<br>
+        • <strong>Pinçar e segurar na barra</strong> = Arrasta a janela pendurada balançando.<br>
+        • <strong>Pinçar com as 2 mãos</strong> = Aumenta ou diminui o tamanho da janela.
+      </p>
+      <button class="btn-start" id="btn-enter-vr">INICIAR STORM VR EM TELA CHEIA</button>
     </div>
   </div>
 
-  <!-- MODAL PIZZA -->
-  <div class="modal-overlay" id="modal-pizza">
-    <div class="modal-content">
-      <h3 style="margin-bottom: 6px;">Montar Pizza</h3>
-      <div class="form-group">
-        <label>Tamanho da Pizza:</label>
-        <select class="form-control" id="pizza-tamanho" onchange="recalcularValorPizza()">
-          <option value="p">P (4 Fatias / 25cm)</option>
-          <option value="g" selected>G (8 Fatias / 35cm)</option>
-          <option value="gg">GG (16 Fatias / 45cm)</option>
-        </select>
-      </div>
-      <div class="form-group">
-        <label>Tipo de Massa:</label>
-        <select class="form-control" id="pizza-massa">
-          <option value="Massa Fina">Fina</option>
-          <option value="Massa Média" selected>Média</option>
-          <option value="Massa Grossa">Grossa</option>
-        </select>
-      </div>
-      <div class="form-group">
-        <label>Quantidade de Sabores:</label>
-        <select class="form-control" id="pizza-qtd-sabores" onchange="renderizarSeletoresSabores()">
-          <option value="1">1 Sabor (Inteira)</option>
-          <option value="2">2 Sabores (1/2 cada)</option>
-          <option value="3">3 Sabores (1/3 cada)</option>
-          <option value="4">4 Sabores (1/4 cada)</option>
-        </select>
-      </div>
-      <div id="container-selecao-sabores"></div>
-      <div class="form-group">
-        <label>Borda Recheada (Opcional):</label>
-        <select class="form-control" id="pizza-borda" onchange="recalcularValorPizza()">
-          <option value="sem">Sem Borda</option>
-          <option value="cheddar">Cheddar</option>
-          <option value="catupiry">Catupiry</option>
-          <option value="chocolate">Chocolate</option>
-        </select>
-      </div>
-      <div class="form-group">
-        <label>Observação / Retirar Itens:</label>
-        <input type="text" class="form-control" id="pizza-obs" placeholder="Ex: Sem cebola, caprichar no orégano">
-      </div>
-      <div style="margin: 12px 0; font-weight: 700; font-size: 1.05rem; text-align: right; color:#27ae60;" id="pizza-valor-calculado">Total: R$ 0,00</div>
-      <button class="btn-acao" style="background:#27ae60; color:#fff;" onclick="confirmarPizza()">Lançar na Mesa</button>
-      <button class="btn-acao" style="background:#95a5a6; color:#fff;" onclick="fecharModalPizza()">Cancelar</button>
-    </div>
+  <!-- BOTÃO DE SAIR DA TELA CHEIA -->
+  <button id="btn-exit-fullscreen">Sair Tela Cheia ✕</button>
+
+  <!-- BADGE DE AÇÃO -->
+  <div id="action-badge">CLIQUE ATIVADO</div>
+
+  <!-- BOTÃO FLUTUANTE AO CLICAR NO ESPAÇO LIVRE -->
+  <div id="vr-floating-action">
+    <div class="fab-header">MENU RÁPIDO VR</div>
+    <button class="fab-btn primary" id="fab-browser">🌐 Abrir Navegador</button>
+    <button class="fab-btn" id="fab-calc">🧮 Abrir Calculadora</button>
+    <button class="fab-btn" id="fab-notes">📝 Abrir Notas</button>
+    <button class="fab-btn" id="fab-zoom-in">🔍 Aumentar Janela</button>
+    <button class="fab-btn" id="fab-zoom-out">🔎 Diminuir Janela</button>
+    <button class="fab-btn" id="fab-close">✕ Fechar Menu</button>
   </div>
 
-  <!-- MODAL REFEIÇÃO -->
-  <div class="modal-overlay" id="modal-refeicao">
-    <div class="modal-content">
-      <h3 id="modal-refeicao-titulo" style="margin-bottom: 8px;">Opções do Prato</h3>
-      <div class="form-group">
-        <label>Tamanho / Porção:</label>
-        <select class="form-control" id="refeicao-tamanho" onchange="atualizarPrecoRefeicaoModal()">
-          <option value="p1">P/1 (Individual)</option>
-          <option value="p2">P/2 (Para 2 Pessoas)</option>
-        </select>
-      </div>
-      <div class="form-group">
-        <label>Opção de Arroz / Base:</label>
-        <select class="form-control" id="refeicao-arroz">
-          <option value="Arroz Branco">Arroz Branco</option>
-          <option value="Baião">Baião de Dois</option>
-          <option value="Arroz à Grega">Arroz à Grega</option>
-          <option value="Espaguete">Espaguete</option>
-          <option value="Sem Arroz">Sem Arroz</option>
-        </select>
-      </div>
-      <div class="form-group">
-        <label>Observação (ponto da carne, sem cebola, etc.):</label>
-        <input type="text" class="form-control" id="refeicao-obs">
-      </div>
-      <div style="margin: 12px 0; font-weight: 700; font-size: 1.05rem; text-align: right; color:#27ae60;" id="refeicao-valor-calculado">Total: R$ 0,00</div>
-      <button class="btn-acao" style="background:#27ae60; color:#fff;" onclick="confirmarRefeicao()">Lançar na Mesa</button>
-      <button class="btn-acao" style="background:#95a5a6; color:#fff;" onclick="fecharModalRefeicao()">Cancelar</button>
-    </div>
+  <!-- CÂMERA PASSTHROUGH -->
+  <video id="camera-feed" autoplay playsinline muted></video>
+
+  <!-- CAMADA 3D SEM CHÃO -->
+  <canvas id="vr-canvas"></canvas>
+
+  <!-- ESQUELETINHO DAS MÃOS -->
+  <canvas id="overlay-canvas"></canvas>
+
+  <!-- BOLINHAS DAS 2 MÃOS -->
+  <div class="hand-cursor" id="cursor-0">M1</div>
+  <div class="hand-cursor" id="cursor-1">M2</div>
+
+  <!-- HUD SUPERIOR -->
+  <div id="top-bar">
+    <span class="hud-tag">STORM VR</span>
+    <button class="hud-btn active" id="btn-cam">Câmera: ON</button>
+    <button class="hud-btn" id="btn-facing">Lente: Traseira</button>
+    <button class="hud-btn active" id="btn-hands">Sensor Mãos: ON</button>
+    <button class="hud-btn" id="btn-center">Centralizar</button>
   </div>
 
-  <!-- MODAL SUCOS -->
-  <div class="modal-overlay" id="modal-suco">
-    <div class="modal-content">
-      <h3 style="margin-bottom: 8px;">Escolha o Suco</h3>
-      <div class="form-group">
-        <label>Sabor da Fruta:</label>
-        <select class="form-control" id="suco-fruta">
-          <option value="Goiaba">Goiaba</option>
-          <option value="Acerola">Acerola</option>
-          <option value="Cajá">Cajá</option>
-          <option value="Maracujá">Maracujá</option>
-          <option value="Manga">Manga</option>
-          <option value="Bacuri">Bacuri</option>
-          <option value="Graviola">Graviola</option>
-          <option value="Cupuaçu">Cupuaçu</option>
-          <option value="Abacaxi">Abacaxi</option>
-          <option value="Caju">Caju</option>
-          <option value="Laranja">Laranja</option>
-          <option value="Limão">Limão</option>
-        </select>
-      </div>
-      <div class="form-group">
-        <label>Tipo / Formato:</label>
-        <select class="form-control" id="suco-tipo">
-          <option value="Copo Sem Leite|6.00">Copo Sem Leite - R$ 6,00</option>
-          <option value="Copo Com Leite|7.00">Copo Com Leite - R$ 7,00</option>
-          <option value="Laranja/Limão Copo|7.00">Laranja ou Limão Copo - R$ 7,00</option>
-          <option value="Jarra Sem Leite|15.00">Jarra Sem Leite - R$ 15,00</option>
-          <option value="Jarra Com Leite|17.00">Jarra Com Leite - R$ 17,00</option>
-          <option value="Jarra Laranja/Limão|17.00">Jarra Laranja ou Limão - R$ 17,00</option>
-        </select>
-      </div>
-      <div class="form-group">
-        <label>Observação (Ex: Sem açúcar, com gelo):</label>
-        <input type="text" class="form-control" id="suco-obs" placeholder="Ex: Sem açúcar">
-      </div>
-      <button class="btn-acao" style="background:#27ae60; color:#fff;" onclick="confirmarSuco()">Lançar na Mesa</button>
-      <button class="btn-acao" style="background:#95a5a6; color:#fff;" onclick="fecharModalSuco()">Cancelar</button>
-    </div>
+  <!-- MUNDO ESPACIAL -->
+  <div id="spatial-stage">
+    <div id="spatial-world"></div>
   </div>
 
-  <!-- MODAL ITENS PADRÃO -->
-  <div class="modal-overlay" id="modal-simples">
-    <div class="modal-content">
-      <h3 id="modal-simples-titulo" style="margin-bottom: 8px;">Produto</h3>
-      <div class="form-group">
-        <label>Observações / Retirar Ingredientes:</label>
-        <input type="text" class="form-control" id="simples-obs" placeholder="Ex: Bem passado, sem cebola, limão e gelo">
-      </div>
-      <div style="margin: 12px 0; font-weight: 700; font-size: 1.05rem; text-align: right; color:#27ae60;" id="simples-valor-calculado">Total: R$ 0,00</div>
-      <button class="btn-acao" style="background:#27ae60; color:#fff;" onclick="confirmarItemSimples()">Lançar na Mesa</button>
-      <button class="btn-acao" style="background:#95a5a6; color:#fff;" onclick="fecharModalSimples()">Cancelar</button>
-    </div>
+  <!-- DOCK INFERIOR -->
+  <div id="dock">
+    <button class="dock-btn" data-app="browser">🌐 Navegador</button>
+    <button class="dock-btn" data-app="calc">🧮 Calculadora</button>
+    <button class="dock-btn" data-app="notes">📝 Notas</button>
+    <button class="dock-btn" data-app="cinema">🎬 Cinema</button>
+    <button class="dock-btn" data-app="clock">⏱️ Relógio</button>
+    <button class="dock-btn" data-app="motion">🖐️ Sensores</button>
   </div>
-
-  <!-- MODAL EDITAR ITEM LANÇADO NA COMANDA -->
-  <div class="modal-overlay" id="modal-editar-item">
-    <div class="modal-content">
-      <h3 style="margin-bottom: 8px;">Editar Item da Mesa</h3>
-      <input type="hidden" id="edit-item-index">
-      <div class="form-group">
-        <label>Descrição / Nome do Item:</label>
-        <input type="text" class="form-control" id="edit-item-nome">
-      </div>
-      <div class="form-group">
-        <label>Valor (R$):</label>
-        <input type="number" step="0.01" class="form-control" id="edit-item-preco">
-      </div>
-      <button class="btn-acao" style="background:#27ae60; color:#fff;" onclick="salvarEdicaoItemMesa()">Salvar Alteração & Re-imprimir</button>
-      <button class="btn-acao" style="background:#95a5a6; color:#fff;" onclick="fecharModalEditarItem()">Cancelar</button>
-    </div>
-  </div>
-
-  <div id="area-cupom"></div>
 
   <script>
-    const TOTAL_MESAS = 50;
-    const STORAGE_MESAS = 'sis_mesas_oficial';
-    const STORAGE_HIST = 'sis_hist_oficial';
-    const STORAGE_CARDAPIO = 'sis_cardapio_oficial_v2';
-    const STORAGE_SENHA = 'sis_senha_admin_oficial';
-    const STORAGE_THEME = 'sis_tema_escuro';
+    // Parâmetros anti-clique acidental
+    const PINCH_ENTER_DIST = 0.044;     // Distância para iniciar pinça
+    const PINCH_EXIT_DIST = 0.068;      // Distância para soltar pinça (histerese)
+    const PINCH_CONFIRM_MS = 130;       // Tempo mínimo segurando a pinça para confirmar clique intencional
+    const PINCH_MAX_SPEED_PX = 24;      // Se a mão estiver passando rápido (>24px/frame), ignora pinça acidental
+    const CLICK_COOLDOWN_MS = 550;      // Intervalo mínimo entre dois cliques na mesma mão
 
-    const cardapioCompleto = [
-      // PIZZAS
-      { id: 101, nome: "Mussarela", categoria: "Pizzas", precos: { p: 30.00, g: 40.00, gg: 55.00 }, tipo: "pizza" },
-      { id: 102, nome: "Calabresa", categoria: "Pizzas", precos: { p: 30.00, g: 40.00, gg: 55.00 }, tipo: "pizza" },
-      { id: 103, nome: "Frango", categoria: "Pizzas", precos: { p: 32.00, g: 43.00, gg: 56.00 }, tipo: "pizza" },
-      { id: 104, nome: "Frango do Chefe", categoria: "Pizzas", precos: { p: 32.00, g: 42.00, gg: 56.00 }, tipo: "pizza" },
-      { id: 105, nome: "Marguerita", categoria: "Pizzas", precos: { p: 32.00, g: 42.00, gg: 56.00 }, tipo: "pizza" },
-      { id: 106, nome: "Siciliana", categoria: "Pizzas", precos: { p: 32.00, g: 42.00, gg: 56.00 }, tipo: "pizza" },
-      { id: 107, nome: "Mista", categoria: "Pizzas", precos: { p: 32.00, g: 42.00, gg: 56.00 }, tipo: "pizza" },
-      { id: 108, nome: "Quatro Queijos", categoria: "Pizzas", precos: { p: 35.00, g: 50.00, gg: 65.00 }, tipo: "pizza" },
-      { id: 109, nome: "Mexicana", categoria: "Pizzas", precos: { p: 34.00, g: 50.00, gg: 65.00 }, tipo: "pizza" },
-      { id: 110, nome: "Bacon", categoria: "Pizzas", precos: { p: 34.00, g: 55.00, gg: 68.00 }, tipo: "pizza" },
-      { id: 111, nome: "Portuguesa", categoria: "Pizzas", precos: { p: 36.00, g: 52.00, gg: 66.00 }, tipo: "pizza" },
-      { id: 112, nome: "Calabresa com Catupiry", categoria: "Pizzas", precos: { p: 36.00, g: 52.00, gg: 66.00 }, tipo: "pizza" },
-      { id: 113, nome: "Carbonara", categoria: "Pizzas", precos: { p: 36.00, g: 52.00, gg: 66.00 }, tipo: "pizza" },
-      { id: 114, nome: "Frango com Catupiry", categoria: "Pizzas", precos: { p: 36.00, g: 52.00, gg: 66.00 }, tipo: "pizza" },
-      { id: 115, nome: "Cinco Queijos", categoria: "Pizzas", precos: { p: 35.00, g: 55.00, gg: 70.00 }, tipo: "pizza" },
-      { id: 116, nome: "Preciosa (Moda da Casa)", categoria: "Pizzas", precos: { p: 38.00, g: 60.00, gg: 70.00 }, tipo: "pizza" },
-      { id: 117, nome: "Balacubana", categoria: "Pizzas", precos: { p: 38.00, g: 58.00, gg: 70.00 }, tipo: "pizza" },
-      { id: 118, nome: "Lombo Canadense", categoria: "Pizzas", precos: { p: 38.00, g: 58.00, gg: 70.00 }, tipo: "pizza" },
-      { id: 119, nome: "Carne de Sol com Coalho/Catupiry", categoria: "Pizzas", precos: { p: 38.00, g: 68.00, gg: 80.00 }, tipo: "pizza" },
-      { id: 120, nome: "Camarão", categoria: "Pizzas", precos: { p: 35.00, g: 65.00, gg: 80.00 }, tipo: "pizza" },
-      { id: 121, nome: "Peperone", categoria: "Pizzas", precos: { p: 38.00, g: 68.00, gg: 80.00 }, tipo: "pizza" },
-      { id: 122, nome: "Filé com Cheddar", categoria: "Pizzas", precos: { p: 37.00, g: 68.00, gg: 80.00 }, tipo: "pizza" },
-      { id: 123, nome: "Chocolate", categoria: "Pizzas", precos: { p: 35.00, g: 50.00, gg: 70.00 }, tipo: "pizza" },
-      { id: 124, nome: "Doce Parnaíba", categoria: "Pizzas", precos: { p: 35.00, g: 55.00, gg: 65.00 }, tipo: "pizza" },
-      { id: 125, nome: "Nutella", categoria: "Pizzas", precos: { p: 40.00, g: 65.00, gg: 80.00 }, tipo: "pizza" },
+    const state = {
+      camOn: true,
+      facingMode: 'environment',
+      handsOn: true,
+      stream: null,
+      camError: 'OK',
+      zCounter: 20,
+      activeWin: null,
 
-      // PETISCOS
-      { id: 201, nome: "Caldo de Carne", categoria: "Petiscos", preco: 12.00, tipo: "simples" },
-      { id: 202, nome: "Espetinho de Camarão", categoria: "Petiscos", preco: 22.00, tipo: "simples" },
-      { id: 203, nome: "Batata Frita 300g", categoria: "Petiscos", preco: 16.00, tipo: "simples" },
-      { id: 204, nome: "Macaxeira Frita 300g", categoria: "Petiscos", preco: 18.00, tipo: "simples" },
-      { id: 205, nome: "Filé com Fritas 300g", categoria: "Petiscos", preco: 50.00, tipo: "simples" },
-      { id: 206, nome: "Isca de Frango 300g", categoria: "Petiscos", preco: 35.00, tipo: "simples" },
-      { id: 207, nome: "Isca de Peixe 300g", categoria: "Petiscos", preco: 35.00, tipo: "simples" },
-      { id: 208, nome: "Escondidinho Camarão/Carne Sol", categoria: "Petiscos", preco: 35.00, tipo: "simples" },
-      { id: 209, nome: "Camarão Empanado 250g", categoria: "Petiscos", preco: 45.00, tipo: "simples" },
-      { id: 210, nome: "Camarão ao Alho e Óleo 300g", categoria: "Petiscos", preco: 45.00, tipo: "simples" },
-      { id: 211, nome: "Patinha de Caranguejo (12 un)", categoria: "Petiscos", preco: 40.00, tipo: "simples" },
-      { id: 212, nome: "Carne de Sol c/ Macaxeira 400g", categoria: "Petiscos", preco: 45.00, tipo: "simples" },
-      { id: 213, nome: "Frango a Passarinha 500g", categoria: "Petiscos", preco: 35.00, tipo: "simples" },
-      { id: 214, nome: "Calabresa com Fritas 300g", categoria: "Petiscos", preco: 35.00, tipo: "simples" },
-      { id: 215, nome: "Picanha Grelhada 300g", categoria: "Petiscos", preco: 50.00, tipo: "simples" },
-      { id: 216, nome: "Ovo de Codorna", categoria: "Petiscos", preco: 15.00, tipo: "simples" },
-      { id: 217, nome: "Barca de Petisco", categoria: "Petiscos", preco: 70.00, tipo: "simples" },
+      // Giroscópio (paralaxe suave)
+      baseAlpha: null,
+      baseBeta: null,
+      yaw: 0,
+      pitch: 0,
+      targetYaw: 0,
+      targetPitch: 0,
 
-      // PORÇÕES
-      { id: 301, nome: "Baião com Queijo", categoria: "Porções", preco: 15.00, tipo: "simples" },
-      { id: 302, nome: "Arroz Branco", categoria: "Porções", preco: 5.00, tipo: "simples" },
-      { id: 303, nome: "Arroz à Grega", categoria: "Porções", preco: 10.00, tipo: "simples" },
-      { id: 304, nome: "Maria Isabel", categoria: "Porções", preco: 15.00, tipo: "simples" },
-      { id: 305, nome: "Baião", categoria: "Porções", preco: 10.00, tipo: "simples" },
-      { id: 306, nome: "Feijão Tropeiro", categoria: "Porções", preco: 15.00, tipo: "simples" },
-      { id: 307, nome: "Purê de Batata", categoria: "Porções", preco: 12.00, tipo: "simples" },
-      { id: 308, nome: "Farofa", categoria: "Porções", preco: 3.00, tipo: "simples" },
-      { id: 309, nome: "Feijão", categoria: "Porções", preco: 10.00, tipo: "simples" },
+      // Estado das 2 mãos
+      hands: [
+        {
+          active: false, smoothX: 0, smoothY: 0, prevSmoothX: 0, prevSmoothY: 0,
+          rawPinch: false, pinchArmStartMs: 0,
+          confirmedPinch: false, wasConfirmedPinch: false,
+          isDraggingWin: false, grabbedWin: null, grabOx: 0, grabOy: 0,
+          lastClickMs: 0
+        },
+        {
+          active: false, smoothX: 0, smoothY: 0, prevSmoothX: 0, prevSmoothY: 0,
+          rawPinch: false, pinchArmStartMs: 0,
+          confirmedPinch: false, wasConfirmedPinch: false,
+          isDraggingWin: false, grabbedWin: null, grabOx: 0, grabOy: 0,
+          lastClickMs: 0
+        }
+      ],
 
-      // REFEIÇÕES
-      { id: 401, nome: "Frango Grelhado", categoria: "Refeições", precos: { p1: 45.00, p2: 65.00 }, tipo: "refeicao" },
-      { id: 402, nome: "Filé Mignon", categoria: "Refeições", precos: { p1: 55.00, p2: 75.00 }, tipo: "refeicao" },
-      { id: 403, nome: "Filé à Cavala", categoria: "Refeições", precos: { p1: 55.00, p2: 85.00 }, tipo: "refeicao" },
-      { id: 404, nome: "Filé à Medalhão", categoria: "Refeições", precos: { p1: 55.00, p2: 75.00 }, tipo: "refeicao" },
-      { id: 405, nome: "Filé à Parmegiana", categoria: "Refeições", precos: { p1: 60.00, p2: 80.00 }, tipo: "refeicao" },
-      { id: 406, nome: "Filé ao Molho Madeira", categoria: "Refeições", precos: { p1: 55.00, p2: 75.00 }, tipo: "refeicao" },
-      { id: 407, nome: "Carne de Sol c/ Queijo Coalho", categoria: "Refeições", precos: { p1: 55.00, p2: 75.00 }, tipo: "refeicao" },
-      { id: 408, nome: "Picanha", categoria: "Refeições", precos: { p1: 85.00, p2: 155.00 }, tipo: "refeicao" },
+      // Zoom com as 2 mãos pinçando
+      twoHandZooming: false,
+      initialTwoHandDist: 0,
+      initialWinScale: 1,
 
-      // FRUTOS DO MAR
-      { id: 501, nome: "Pescada Amarela (Peixada)", categoria: "Frutos do Mar", precos: { p1: 60.00, p2: 80.00 }, tipo: "refeicao" },
-      { id: 502, nome: "Peixe ao Molho de Camarão", categoria: "Frutos do Mar", precos: { p1: 60.00, p2: 80.00 }, tipo: "refeicao" },
-      { id: 503, nome: "Peixe Escabeche", categoria: "Frutos do Mar", precos: { p1: 60.00, p2: 80.00 }, tipo: "refeicao" },
-      { id: 504, nome: "Camarão à Baiana", categoria: "Frutos do Mar", precos: { p1: 60.00, p2: 80.00 }, tipo: "refeicao" },
-      { id: 505, nome: "Camarão ao Catupiry", categoria: "Frutos do Mar", precos: { p1: 60.00, p2: 80.00 }, tipo: "refeicao" },
-      { id: 506, nome: "Camarão à Delícia", categoria: "Frutos do Mar", precos: { p1: 60.00, p2: 85.00 }, tipo: "refeicao" },
-      { id: 507, nome: "Peixe Frito", categoria: "Frutos do Mar", precos: { p1: 60.00, p2: 80.00 }, tipo: "refeicao" },
-      { id: 508, nome: "Camarão Tropical", categoria: "Frutos do Mar", precos: { p1: 55.00, p2: 55.00 }, tipo: "refeicao" },
-
-      // SALADAS
-      { id: 601, nome: "Salada Neturno", categoria: "Saladas", preco: 40.00, tipo: "simples" },
-      { id: 602, nome: "Salada de Frango", categoria: "Saladas", preco: 35.00, tipo: "simples" },
-
-      // SUCOS
-      { id: 700, nome: "Suco Natural", categoria: "Sucos", preco: 6.00, tipo: "suco" },
-
-      // BEBIDAS & REFRIGERANTES
-      { id: 801, nome: "Fys Limão Zero / Fys Guaraná Zero", categoria: "Bebidas", preco: 7.00, tipo: "simples" },
-      { id: 802, nome: "Fys Limão / Guaraná / Laranja", categoria: "Bebidas", preco: 7.00, tipo: "simples" },
-      { id: 803, nome: "Guaraná Antarctica Lata Zero", categoria: "Bebidas", preco: 7.00, tipo: "simples" },
-      { id: 804, nome: "Coca Cola Lata Zero", categoria: "Bebidas", preco: 7.00, tipo: "simples" },
-      { id: 805, nome: "Guaraná Antarctica Lata", categoria: "Bebidas", preco: 7.00, tipo: "simples" },
-      { id: 806, nome: "Fanta Lata", categoria: "Bebidas", preco: 7.00, tipo: "simples" },
-      { id: 807, nome: "Coca Cola Lata", categoria: "Bebidas", preco: 7.00, tipo: "simples" },
-      { id: 808, nome: "Guaraná Antarctica 600ml", categoria: "Bebidas", preco: 8.00, tipo: "simples" },
-      { id: 809, nome: "Coca Cola 600ml", categoria: "Bebidas", preco: 8.00, tipo: "simples" },
-      { id: 810, nome: "Guaraná Antarctica 1 Litro", categoria: "Bebidas", preco: 10.00, tipo: "simples" },
-      { id: 811, nome: "Coca Cola 1 Litro", categoria: "Bebidas", preco: 10.00, tipo: "simples" },
-      { id: 812, nome: "Coca Cola 1,5 Litros", categoria: "Bebidas", preco: 11.00, tipo: "simples" },
-      { id: 813, nome: "Guaraná Antarctica 1,5 Litros", categoria: "Bebidas", preco: 11.00, tipo: "simples" },
-      { id: 814, nome: "Guaraná Antarctica 2 Litros", categoria: "Bebidas", preco: 14.00, tipo: "simples" },
-      { id: 815, nome: "Coca Cola 2 Litros", categoria: "Bebidas", preco: 14.00, tipo: "simples" },
-      { id: 816, nome: "Cajuína 500ml", categoria: "Bebidas", preco: 12.00, tipo: "simples" },
-      { id: 817, nome: "Red Bull", categoria: "Bebidas", preco: 12.00, tipo: "simples" },
-      { id: 818, nome: "Monster", categoria: "Bebidas", preco: 15.00, tipo: "simples" },
-
-      // ÁGUAS
-      { id: 851, nome: "Água Tônica", categoria: "Águas", preco: 7.00, tipo: "simples" },
-      { id: 852, nome: "Água Schin Sem Gás", categoria: "Águas", preco: 3.00, tipo: "simples" },
-      { id: 853, nome: "Água Schin Com Gás", categoria: "Águas", preco: 3.50, tipo: "simples" },
-      { id: 854, nome: "Água Sem Gás", categoria: "Águas", preco: 3.00, tipo: "simples" },
-      { id: 855, nome: "Água Com Gás", categoria: "Águas", preco: 3.50, tipo: "simples" },
-      { id: 856, nome: "Aquarius Fresh / H2O", categoria: "Águas", preco: 8.00, tipo: "simples" },
-      { id: 857, nome: "Água de Coco Jarra", categoria: "Águas", preco: 15.00, tipo: "simples" },
-      { id: 858, nome: "Água de Coco Copo", categoria: "Águas", preco: 6.00, tipo: "simples" },
-      { id: 859, nome: "Água 1,5 Litros", categoria: "Águas", preco: 7.00, tipo: "simples" },
-
-      // CERVEJAS 600ML
-      { id: 901, nome: "Heineken 600ml", categoria: "Cervejas 600ml", preco: 16.00, tipo: "simples" },
-      { id: 902, nome: "Amstel 600ml", categoria: "Cervejas 600ml", preco: 11.00, tipo: "simples" },
-      { id: 903, nome: "Devassa 600ml", categoria: "Cervejas 600ml", preco: 10.00, tipo: "simples" },
-      { id: 904, nome: "Skol Pilsen 600ml", categoria: "Cervejas 600ml", preco: 11.00, tipo: "simples" },
-      { id: 905, nome: "Brahma Duplo Malte 600ml", categoria: "Cervejas 600ml", preco: 12.00, tipo: "simples" },
-      { id: 906, nome: "Bohemia Puro Malte 600ml", categoria: "Cervejas 600ml", preco: 11.00, tipo: "simples" },
-      { id: 907, nome: "Budweiser 600ml", categoria: "Cervejas 600ml", preco: 12.00, tipo: "simples" },
-      { id: 908, nome: "Spaten 600ml", categoria: "Cervejas 600ml", preco: 14.00, tipo: "simples" },
-      { id: 909, nome: "Antarctica Original 600ml", categoria: "Cervejas 600ml", preco: 13.00, tipo: "simples" },
-      { id: 910, nome: "Stella Artois 600ml", categoria: "Cervejas 600ml", preco: 15.00, tipo: "simples" },
-      { id: 911, nome: "Itaipava 600ml", categoria: "Cervejas 600ml", preco: 10.00, tipo: "simples" },
-      { id: 912, nome: "Petra 600ml", categoria: "Cervejas 600ml", preco: 9.00, tipo: "simples" },
-
-      // CERVEJAS LONG NECK
-      { id: 951, nome: "Heineken Long Neck", categoria: "Long Neck", preco: 10.00, tipo: "simples" },
-      { id: 952, nome: "Praya Long Neck", categoria: "Long Neck", preco: 10.00, tipo: "simples" },
-      { id: 953, nome: "Amstel Ultra Long Neck", categoria: "Long Neck", preco: 8.00, tipo: "simples" },
-      { id: 954, nome: "Corona Long Neck", categoria: "Long Neck", preco: 10.00, tipo: "simples" },
-      { id: 955, nome: "Stella Long Neck", categoria: "Long Neck", preco: 10.00, tipo: "simples" },
-      { id: 956, nome: "Budweiser Long Neck", categoria: "Long Neck", preco: 10.00, tipo: "simples" },
-      { id: 957, nome: "Spaten Long Neck", categoria: "Long Neck", preco: 10.00, tipo: "simples" },
-      { id: 958, nome: "Ice Long Neck", categoria: "Long Neck", preco: 10.00, tipo: "simples" },
-
-      // COQUETÉIS & DESTILADOS
-      { id: 1001, nome: "Preciosa Morango", categoria: "Coquetéis", preco: 17.00, tipo: "simples" },
-      { id: 1002, nome: "Espanhola Vinho", categoria: "Coquetéis", preco: 12.00, tipo: "simples" },
-      { id: 1003, nome: "Maracujá Vodka", categoria: "Coquetéis", preco: 15.00, tipo: "simples" },
-      { id: 1004, nome: "Delícia Abacaxi", categoria: "Coquetéis", preco: 15.00, tipo: "simples" },
-      { id: 1005, nome: "Lagoa Azul", categoria: "Coquetéis", preco: 22.00, tipo: "simples" },
-      { id: 1006, nome: "Caipirinha 51", categoria: "Coquetéis", preco: 10.00, tipo: "simples" },
-      { id: 1007, nome: "Caipiroska Vodka", categoria: "Coquetéis", preco: 10.00, tipo: "simples" },
-      { id: 1008, nome: "Caipifrutas Kiwi e Morango", categoria: "Coquetéis", preco: 16.00, tipo: "simples" },
-      { id: 1009, nome: "Gin Tropical", categoria: "Coquetéis", preco: 25.00, tipo: "simples" },
-      { id: 1010, nome: "Gin Cítrico", categoria: "Coquetéis", preco: 25.00, tipo: "simples" },
-      { id: 1011, nome: "Gin Tônica", categoria: "Coquetéis", preco: 25.00, tipo: "simples" },
-
-      // WHISKY & VINHO
-      { id: 1101, nome: "Red Label Dose", categoria: "Whiskys", preco: 12.00, tipo: "simples" },
-      { id: 1102, nome: "Black White Dose", categoria: "Whiskys", preco: 10.00, tipo: "simples" },
-      { id: 1103, nome: "Old Parr Dose", categoria: "Whiskys", preco: 15.00, tipo: "simples" },
-      { id: 1104, nome: "Teacher's Dose", categoria: "Whiskys", preco: 8.00, tipo: "simples" },
-      { id: 1105, nome: "White Horse Dose", categoria: "Whiskys", preco: 10.00, tipo: "simples" },
-      { id: 1106, nome: "Gin Dose", categoria: "Whiskys", preco: 10.00, tipo: "simples" },
-      { id: 1107, nome: "Montilla Dose", categoria: "Whiskys", preco: 6.00, tipo: "simples" },
-      { id: 1108, nome: "Campari Dose", categoria: "Whiskys", preco: 10.00, tipo: "simples" },
-      { id: 1109, nome: "Ypioca Dose", categoria: "Whiskys", preco: 6.00, tipo: "simples" },
-      { id: 1110, nome: "51 Dose", categoria: "Whiskys", preco: 5.00, tipo: "simples" },
-      { id: 1111, nome: "Vinho Quinta do Morgado Garrafa", categoria: "Vinho", preco: 30.00, tipo: "simples" },
-      { id: 1112, nome: "Vinho Taça", categoria: "Vinho", preco: 10.00, tipo: "simples" }
-    ];
-
-    const bordasPreco = {
-      cheddar: { p: 12.00, g: 15.00, gg: 17.00 },
-      catupiry: { p: 12.00, g: 15.00, gg: 17.00 },
-      chocolate: { p: 12.00, g: 15.00, gg: 17.00 }
+      // Arraste de fundo por toque
+      panning: false,
+      panX: 0,
+      panY: 0
     };
 
-    let mesasData = {};
-    let historicoVendas = [];
-    let cardapio = [];
-    let mesaAtiva = null;
-    let categoriaFiltroAtiva = 'Todas';
-    let itemSelecionadoRefeicao = null;
-    let itemSelecionadoSimples = null;
+    const windowPhysics = new Map();
 
-    function init() {
-      const temaSalvo = localStorage.getItem(STORAGE_THEME);
-      if (temaSalvo === 'dark') {
-        document.body.classList.add('dark-mode');
-        document.getElementById('btn-tema').innerText = '☀️ Claro';
+    const videoEl = document.getElementById('camera-feed');
+    const vrCanvas = document.getElementById('vr-canvas');
+    const overlayCanvas = document.getElementById('overlay-canvas');
+    const oCtx = overlayCanvas.getContext('2d');
+    const spatialWorld = document.getElementById('spatial-world');
+    const actionBadge = document.getElementById('action-badge');
+    const floatingActionEl = document.getElementById('vr-floating-action');
+    const cursorEls = [document.getElementById('cursor-0'), document.getElementById('cursor-1')];
+
+    let scene, camera3D, renderer3D, stars;
+    let handsModel = null;
+    let busyVision = false;
+    let badgeTimer = null;
+
+    function showBadge(text, duration = 1100) {
+      actionBadge.textContent = text;
+      actionBadge.style.display = 'block';
+      clearTimeout(badgeTimer);
+      badgeTimer = setTimeout(() => {
+        actionBadge.style.display = 'none';
+      }, duration);
+    }
+
+    function spawnRipple(x, y) {
+      const r = document.createElement('div');
+      r.className = 'click-ripple';
+      r.style.left = `${x}px`;
+      r.style.top = `${y}px`;
+      document.body.appendChild(r);
+      setTimeout(() => r.remove(), 460);
+    }
+
+    function resizeAll() {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      overlayCanvas.width = w;
+      overlayCanvas.height = h;
+      if (camera3D && renderer3D) {
+        camera3D.aspect = w / h;
+        camera3D.updateProjectionMatrix();
+        renderer3D.setSize(w, h);
       }
+    }
 
-      const cardSalvo = localStorage.getItem(STORAGE_CARDAPIO);
-      if (cardSalvo) {
-        try {
-          const parsed = JSON.parse(cardSalvo);
-          cardapio = Array.isArray(parsed) && parsed.length > 0 ? parsed : [...cardapioCompleto];
-        } catch(e) {
-          cardapio = [...cardapioCompleto];
+    function init3D() {
+      scene = new THREE.Scene();
+      camera3D = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 200);
+      renderer3D = new THREE.WebGLRenderer({ canvas: vrCanvas, alpha: true, antialias: true });
+      renderer3D.setSize(window.innerWidth, window.innerHeight);
+      renderer3D.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+      const geo = new THREE.BufferGeometry();
+      const count = 150;
+      const pts = new Float32Array(count * 3);
+      for (let i = 0; i < count * 3; i++) {
+        pts[i] = (Math.random() - 0.5) * 26;
+      }
+      geo.setAttribute('position', new THREE.BufferAttribute(pts, 3));
+      const mat = new THREE.PointsMaterial({ color: 0xffffff, size: 0.045, transparent: true, opacity: 0.35 });
+      stars = new THREE.Points(geo, mat);
+      scene.add(stars);
+
+      window.addEventListener('resize', resizeAll);
+    }
+
+    async function enterLandscapeFullscreen() {
+      try {
+        if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+          await document.documentElement.requestFullscreen();
         }
-      } else {
-        cardapio = [...cardapioCompleto];
-      }
-      salvarCardapio();
-
-      const mesasSalvas = localStorage.getItem(STORAGE_MESAS);
-      if (mesasSalvas) {
-        try {
-          mesasData = JSON.parse(mesasSalvas);
-        } catch(e) {
-          mesasData = {};
+      } catch (e) {}
+      try {
+        if (screen.orientation && screen.orientation.lock) {
+          await screen.orientation.lock('landscape');
         }
-      }
-      
-      for (let i = 1; i <= TOTAL_MESAS; i++) {
-        if (!mesasData[i] || !Array.isArray(mesasData[i].itens)) {
-          mesasData[i] = { status: 'livre', itens: [] };
+      } catch (e) {}
+    }
+
+    async function exitFullscreenMode() {
+      try {
+        if (document.fullscreenElement && document.exitFullscreen) {
+          await document.exitFullscreen();
+        } else if (document.webkitExitFullscreen) {
+          document.webkitExitFullscreen();
         }
-      }
-      salvarMesas();
-
-      const histSalvo = localStorage.getItem(STORAGE_HIST);
-      historicoVendas = histSalvo ? JSON.parse(histSalvo) : [];
-
-      renderizarMesas();
+      } catch (e) {}
     }
 
-    function alternarTema() {
-      const isDark = document.body.classList.toggle('dark-mode');
-      localStorage.setItem(STORAGE_THEME, isDark ? 'dark' : 'light');
-      document.getElementById('btn-tema').innerText = isDark ? '☀️ Claro' : '🌙 Escuro';
+    function isMirrored() {
+      return state.facingMode === 'user';
     }
 
-    function salvarMesas() { localStorage.setItem(STORAGE_MESAS, JSON.stringify(mesasData)); }
-    function salvarHistorico() { localStorage.setItem(STORAGE_HIST, JSON.stringify(historicoVendas)); }
-    function salvarCardapio() { localStorage.setItem(STORAGE_CARDAPIO, JSON.stringify(cardapio)); }
-
-    function solicitarAcessoAdmin() {
-      let senhaSalva = localStorage.getItem(STORAGE_SENHA);
-      if (!senhaSalva) {
-        const novaSenha = prompt("Defina uma senha mestra para o Gerenciador de Cardápio:");
-        if (novaSenha) {
-          localStorage.setItem(STORAGE_SENHA, novaSenha);
-          senhaSalva = novaSenha;
-          alert("Senha definida com sucesso!");
-        } else return;
-      }
-      const input = prompt("Digite a senha de administrador:");
-      if (input === senhaSalva) {
-        trocarAba('admin');
-        renderizarAdminCardapio();
-      } else if (input !== null) {
-        alert("Senha incorreta!");
-      }
-    }
-
-    function trocarAba(aba) {
-      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-      document.getElementById('view-mesas').style.display = 'none';
-      document.getElementById('view-historico').style.display = 'none';
-      document.getElementById('view-comanda').style.display = 'none';
-      document.getElementById('view-admin').style.display = 'none';
-
-      if (event && event.target && event.target.classList.contains('tab-btn')) {
-        event.target.classList.add('active');
+    // Inicialização robusta da câmera com fallback automático
+    async function startCamera() {
+      if (state.stream) {
+        state.stream.getTracks().forEach(t => t.stop());
+        state.stream = null;
       }
 
-      if (aba === 'todas' || aba === 'abertas' || aba === 'aguardando') {
-        document.getElementById('view-mesas').style.display = 'block';
-        renderizarMesas(aba);
-      } else if (aba === 'historico') {
-        document.getElementById('view-historico').style.display = 'block';
-        renderizarHistorico();
-      } else if (aba === 'admin') {
-        document.getElementById('view-admin').style.display = 'block';
-      }
-    }
-
-    function renderizarMesas(filtro = 'todas') {
-      const grid = document.getElementById('grid-mesas');
-      grid.innerHTML = '';
-      for (let i = 1; i <= TOTAL_MESAS; i++) {
-        const mesa = mesasData[i] || { status: 'livre', itens: [] };
-        const total = (mesa.itens || []).reduce((acc, it) => acc + it.preco, 0);
-        const subtotalCom10 = total * 1.10;
-
-        if (filtro === 'abertas' && mesa.status !== 'aberta') continue;
-        if (filtro === 'aguardando' && mesa.status !== 'fechada') continue;
-
-        let statusClass = '';
-        let statusTexto = 'Livre';
-
-        if (mesa.status === 'aberta') {
-          statusClass = 'ocupada';
-          statusTexto = `R$ ${subtotalCom10.toFixed(2)}`;
-        } else if (mesa.status === 'fechada') {
-          statusClass = 'fechada';
-          statusTexto = `Aguard. R$ ${subtotalCom10.toFixed(2)}`;
-        }
-
-        const card = document.createElement('div');
-        card.className = `card-mesa ${statusClass}`;
-        card.onclick = () => abrirComanda(i);
-        card.innerHTML = `
-          <strong>Mesa ${i}</strong>
-          <span>${statusTexto}</span>
-        `;
-        grid.appendChild(card);
-      }
-    }
-
-    function toggleSecaoCardapio() {
-      const secao = document.getElementById('secao-adicionar-cardapio');
-      const btn = document.getElementById('btn-toggle-cardapio');
-      if (secao.style.display === 'none' || secao.style.display === '') {
-        secao.style.display = 'block';
-        btn.innerText = '🔼 Ocultar Cardápio';
-        renderizarFiltrosCategorias();
-        renderizarCardapioComanda();
-      } else {
-        secao.style.display = 'none';
-        btn.innerText = '➕ Adicionar Produtos à Mesa';
-      }
-    }
-
-    function abrirComanda(numMesa) {
-      mesaAtiva = numMesa;
-      document.getElementById('view-mesas').style.display = 'none';
-      document.getElementById('view-comanda').style.display = 'block';
-      document.getElementById('comanda-titulo-mesa').innerText = `Comanda - Mesa ${numMesa}`;
-      
-      const mesa = mesasData[numMesa] || { status: 'livre', itens: [] };
-      const secaoCardapio = document.getElementById('secao-adicionar-cardapio');
-      const btnCardapio = document.getElementById('btn-toggle-cardapio');
-
-      if (mesa.itens.length === 0) {
-        secaoCardapio.style.display = 'block';
-        btnCardapio.innerText = '🔼 Ocultar Cardápio';
-      } else {
-        secaoCardapio.style.display = 'none';
-        btnCardapio.innerText = '➕ Adicionar Produtos à Mesa';
-      }
-
-      categoriaFiltroAtiva = 'Todas';
-      renderizarFiltrosCategorias();
-      renderizarCardapioComanda();
-      atualizarListaComanda();
-    }
-
-    function voltarParaMesas() {
-      mesaAtiva = null;
-      document.getElementById('view-comanda').style.display = 'none';
-      document.getElementById('view-mesas').style.display = 'block';
-      renderizarMesas();
-    }
-
-    function renderizarFiltrosCategorias() {
-      const container = document.getElementById('botoes-categorias-comanda');
-      if (!container) return;
-
-      const categorias = ['Todas', ...new Set(cardapio.map(i => (i.categoria || 'Geral').trim()))];
-      container.innerHTML = '';
-      
-      categorias.forEach(cat => {
-        const btn = document.createElement('button');
-        btn.className = `btn-cat ${categoriaFiltroAtiva === cat ? 'active' : ''}`;
-        btn.innerText = cat;
-        btn.onclick = () => {
-          categoriaFiltroAtiva = cat;
-          renderizarFiltrosCategorias();
-          renderizarCardapioComanda();
-        };
-        container.appendChild(btn);
-      });
-    }
-
-    function renderizarCardapioComanda() {
-      const grid = document.getElementById('grid-itens-comanda');
-      if (!grid) return;
-      grid.innerHTML = '';
-
-      const filtrados = categoriaFiltroAtiva === 'Todas' 
-        ? cardapio 
-        : cardapio.filter(i => (i.categoria || '').trim().toLowerCase() === categoriaFiltroAtiva.trim().toLowerCase());
-
-      if (filtrados.length === 0) {
-        grid.innerHTML = '<div style="grid-column: 1/-1; text-align:center; color:var(--tab-text); padding: 10px;">Nenhum produto nesta categoria.</div>';
+      if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        state.camOn = false;
+        state.camError = 'Requer HTTPS ou localhost';
+        updateCamView();
+        showBadge('CÂMERA BLOQUEADA: ABRA EM HTTPS', 2600);
         return;
       }
 
-      filtrados.forEach(item => {
-        const div = document.createElement('div');
-        div.className = 'item-cardapio';
-        div.onclick = () => processarCliqueItem(item);
+      try {
+        // Tentativa 1: lente escolhida (traseira ou frontal)
+        state.stream = await navigator.mediaDevices.getUserMedia({
+          audio: false,
+          video: {
+            facingMode: { ideal: state.facingMode },
+            width: { ideal: 1280 },
+            height: { ideal: 720 }
+          }
+        });
+      } catch (err1) {
+        try {
+          // Tentativa 2: qualquer câmera disponível no aparelho/PC
+          state.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: true });
+        } catch (err2) {
+          state.camOn = false;
+          state.camError = err2.name || 'Permissão negada';
+          updateCamView();
+          showBadge(`ERRO CÂMERA: ${state.camError}`, 2600);
+          return;
+        }
+      }
 
-        let precoExibicao = '';
-        if (item.tipo === 'pizza' && item.precos) {
-          precoExibicao = `P: R$ ${item.precos.p?.toFixed(2)} | G: R$ ${item.precos.g?.toFixed(2)}`;
-        } else if (item.tipo === 'refeicao' && item.precos) {
-          precoExibicao = `P/1: R$ ${item.precos.p1?.toFixed(2)} | P/2: R$ ${item.precos.p2?.toFixed(2)}`;
-        } else if (typeof item.preco === 'number') {
-          precoExibicao = `R$ ${item.preco.toFixed(2)}`;
+      try {
+        videoEl.srcObject = state.stream;
+        await videoEl.play();
+        state.camOn = true;
+        state.camError = 'Ativa';
+        videoEl.classList.toggle('mirror', isMirrored());
+        updateCamView();
+      } catch (playErr) {
+        state.camOn = false;
+        state.camError = 'Falha ao reproduzir vídeo';
+        updateCamView();
+      }
+    }
+
+    function updateCamView() {
+      const btn = document.getElementById('btn-cam');
+      if (state.camOn && state.stream) {
+        videoEl.style.opacity = '1';
+        vrCanvas.style.background = 'transparent';
+        btn.textContent = 'Câmera: ON';
+        btn.classList.add('active');
+      } else {
+        videoEl.style.opacity = '0';
+        vrCanvas.style.background = 'radial-gradient(circle at 50% 40%, #1c1c22 0%, #070709 100%)';
+        btn.textContent = 'Câmera: OFF';
+        btn.classList.remove('active');
+      }
+    }
+
+    async function initGyro() {
+      if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+        try {
+          const perm = await DeviceOrientationEvent.requestPermission();
+          if (perm === 'granted') window.addEventListener('deviceorientation', onGyro);
+        } catch (e) {}
+      } else {
+        window.addEventListener('deviceorientation', onGyro);
+      }
+    }
+
+    function onGyro(e) {
+      if (e.alpha === null || e.beta === null) return;
+      if (state.baseAlpha === null) {
+        state.baseAlpha = e.alpha;
+        state.baseBeta = e.beta;
+      }
+      let dYaw = e.alpha - state.baseAlpha;
+      if (dYaw > 180) dYaw -= 360;
+      if (dYaw < -180) dYaw += 360;
+      const dPitch = Math.max(-40, Math.min(40, (e.beta - state.baseBeta) * 0.6));
+      state.targetYaw = dYaw;
+      state.targetPitch = dPitch;
+    }
+
+    /* =========================================================================
+       BUSCA INTELIGENTE DE ALVO (EVITA ERRAR BOTÕES PEQUENOS POR POUCOS PIXELS)
+       ========================================================================= */
+    function findNearestButton(x, y, maxRadius = 34) {
+      const direct = document.elementFromPoint(x, y);
+      if (direct) {
+        const btn = direct.closest('button');
+        if (btn) return btn;
+      }
+
+      let bestBtn = null;
+      let bestDist = maxRadius;
+      document.querySelectorAll('button').forEach(btn => {
+        const rect = btn.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0) return;
+        const cx = Math.max(rect.left, Math.min(x, rect.right));
+        const cy = Math.max(rect.top, Math.min(y, rect.bottom));
+        const d = Math.hypot(x - cx, y - cy);
+        if (d < bestDist) {
+          bestDist = d;
+          bestBtn = btn;
+        }
+      });
+      return bestBtn;
+    }
+
+    function performPinchClick(x, y) {
+      spawnRipple(x, y);
+
+      const el = document.elementFromPoint(x, y);
+      const win = el ? el.closest('.vr-window') : null;
+      if (win) focusWin(win);
+
+      // 1. Procura botão direto ou dentro do raio de tolerância de 34px
+      const btn = findNearestButton(x, y, 34);
+      if (btn) {
+        btn.click();
+        if (!btn.closest('#vr-floating-action')) {
+          hideFloatingAction();
+        }
+        showBadge('CLIQUE ✓');
+        return;
+      }
+
+      // 2. Campo de texto
+      const field = el ? el.closest('input, textarea') : null;
+      if (field) {
+        field.focus();
+        hideFloatingAction();
+        showBadge('CAMPO SELECIONADO');
+        return;
+      }
+
+      // 3. Espaço livre -> abre Menu Rápido VR
+      if (!win && (!el || !el.closest('#top-bar, #dock, #vr-floating-action'))) {
+        showFloatingAction(x, y);
+        showBadge('MENU RÁPIDO');
+      } else {
+        hideFloatingAction();
+      }
+    }
+
+    function showFloatingAction(x, y) {
+      const boxW = 185;
+      const boxH = 225;
+      const left = Math.max(boxW * 0.5 + 10, Math.min(window.innerWidth - boxW * 0.5 - 10, x));
+      const top = Math.max(boxH * 0.5 + 48, Math.min(window.innerHeight - boxH * 0.5 - 52, y));
+      floatingActionEl.style.left = `${left}px`;
+      floatingActionEl.style.top = `${top}px`;
+      floatingActionEl.style.display = 'flex';
+    }
+
+    function hideFloatingAction() {
+      floatingActionEl.style.display = 'none';
+    }
+
+    /* =========================================================================
+       RASTREAMENTO DAS 2 MÃOS + ESQUELETINHO + PINÇA ANTI-CLIQUE ACIDENTAL
+       ========================================================================= */
+    function initHands() {
+      if (typeof Hands === 'undefined') return;
+      handsModel = new Hands({
+        locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+      });
+      handsModel.setOptions({
+        maxNumHands: 2,
+        modelComplexity: 1,
+        minDetectionConfidence: 0.65,
+        minTrackingConfidence: 0.65
+      });
+      handsModel.onResults(onHandsResults);
+    }
+
+    function evaluateRawPinch(lm, wasRawPinch) {
+      // Normaliza a distância da pinça pelo tamanho da palma (punho 0 até base do médio 9)
+      // Isso evita cliques falsos quando a mão está longe da câmera
+      const palmSize = Math.max(0.05, Math.hypot(lm[0].x - lm[9].x, lm[0].y - lm[9].y));
+      const tipDist = Math.hypot(lm[4].x - lm[8].x, lm[4].y - lm[8].y);
+      const ratio = tipDist / palmSize;
+
+      return wasRawPinch ? ratio < 0.38 : ratio < 0.25;
+    }
+
+    function onHandsResults(results) {
+      oCtx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+
+      const list = (state.handsOn && results.multiHandLandmarks) ? results.multiHandLandmarks : [];
+      const mirrored = isMirrored();
+      const now = performance.now();
+
+      for (let i = 0; i < 2; i++) {
+        const h = state.hands[i];
+        const cur = cursorEls[i];
+
+        if (!list[i]) {
+          h.active = false;
+          h.rawPinch = false;
+          h.confirmedPinch = false;
+          h.wasConfirmedPinch = false;
+          stopHandDrag(h);
+          cur.style.display = 'none';
+          continue;
         }
 
-        div.innerHTML = `
-          <strong>${item.nome}</strong>
-          <span>${precoExibicao}</span>
-        `;
-        grid.appendChild(div);
+        const lm = list[i];
+        drawHandSkeleton(lm, mirrored, h.confirmedPinch);
+
+        // Ponto médio entre polegar (4) e indicador (8)
+        const rawX = (lm[4].x + lm[8].x) * 0.5;
+        const rawY = (lm[4].y + lm[8].y) * 0.5;
+        const tx = (mirrored ? 1 - rawX : rawX) * window.innerWidth;
+        const ty = rawY * window.innerHeight;
+
+        h.prevSmoothX = h.smoothX;
+        h.prevSmoothY = h.smoothY;
+
+        if (!h.active) {
+          h.smoothX = tx;
+          h.smoothY = ty;
+          h.prevSmoothX = tx;
+          h.prevSmoothY = ty;
+          h.active = true;
+        } else {
+          const dx = tx - h.smoothX;
+          const dy = ty - h.smoothY;
+          const dist = Math.hypot(dx, dy);
+          if (dist > 2.2) {
+            const alpha = dist > 35 ? 0.55 : 0.30;
+            h.smoothX += dx * alpha;
+            h.smoothY += dy * alpha;
+          }
+        }
+
+        const handSpeed = Math.hypot(h.smoothX - h.prevSmoothX, h.smoothY - h.prevSmoothY);
+        const isRawNow = evaluateRawPinch(lm, h.rawPinch);
+
+        // Filtro temporal + filtro de velocidade: só confirma pinça se segurar por 130ms e sem balanço brusco
+        if (isRawNow && !h.rawPinch) {
+          h.pinchArmStartMs = now;
+        }
+        h.rawPinch = isRawNow;
+
+        h.wasConfirmedPinch = h.confirmedPinch;
+
+        if (h.rawPinch) {
+          const heldEnough = (now - h.pinchArmStartMs) >= PINCH_CONFIRM_MS;
+          const steadyHand = handSpeed <= PINCH_MAX_SPEED_PX || h.wasConfirmedPinch;
+          if (heldEnough && steadyHand) {
+            h.confirmedPinch = true;
+          }
+        } else {
+          h.confirmedPinch = false;
+        }
+
+        // Atualiza bolinha: Amarela enquanto confirma, VERDE quando pinça/clica
+        cur.style.display = 'flex';
+        cur.style.left = `${h.smoothX}px`;
+        cur.style.top = `${h.smoothY}px`;
+        cur.classList.toggle('arming', h.rawPinch && !h.confirmedPinch);
+        cur.classList.toggle('pinch', h.confirmedPinch);
+
+        // Início da pinça confirmada -> Executa clique ou inicia arraste pendurado
+        if (h.confirmedPinch && !h.wasConfirmedPinch) {
+          const el = document.elementFromPoint(h.smoothX, h.smoothY);
+          const win = el ? el.closest('.vr-window') : null;
+          const bar = el ? el.closest('.vr-win-bar, .vr-grab-footer') : null;
+
+          if (bar && win && !el.closest('button')) {
+            focusWin(win);
+            h.grabbedWin = win;
+            h.grabOx = h.smoothX - win.offsetLeft;
+            h.grabOy = h.smoothY - win.offsetTop;
+            spawnRipple(h.smoothX, h.smoothY);
+          } else if (now - h.lastClickMs > CLICK_COOLDOWN_MS) {
+            h.lastClickMs = now;
+            performPinchClick(h.smoothX, h.smoothY);
+          }
+        }
+
+        // Arrastando janela pendurada com limites seguros na tela
+        if (h.confirmedPinch && h.grabbedWin) {
+          h.isDraggingWin = true;
+          h.grabbedWin.classList.add('swinging');
+
+          const maxLeft = window.innerWidth - 60;
+          const maxTop = window.innerHeight - 60;
+          const nextLeft = Math.max(-h.grabbedWin.offsetWidth + 60, Math.min(maxLeft, h.smoothX - h.grabOx));
+          const nextTop = Math.max(44, Math.min(maxTop, h.smoothY - h.grabOy));
+
+          h.grabbedWin.style.left = `${nextLeft}px`;
+          h.grabbedWin.style.top = `${nextTop}px`;
+
+          const velX = h.smoothX - h.prevSmoothX;
+          const phys = getOrCreatePhysics(h.grabbedWin);
+          phys.angularVel += -velX * 0.35;
+        }
+
+        if (!h.confirmedPinch && h.wasConfirmedPinch) {
+          stopHandDrag(h);
+        }
+      }
+
+      // Zoom com as 2 mãos pinçando simultaneamente
+      const h0 = state.hands[0];
+      const h1 = state.hands[1];
+      if (h0.active && h1.active && h0.confirmedPinch && h1.confirmedPinch && state.activeWin) {
+        stopHandDrag(h0);
+        stopHandDrag(h1);
+
+        const dist = Math.hypot(h0.smoothX - h1.smoothX, h0.smoothY - h1.smoothY);
+        if (!state.twoHandZooming) {
+          state.twoHandZooming = true;
+          state.initialTwoHandDist = Math.max(40, dist);
+          state.initialWinScale = parseFloat(state.activeWin.dataset.scale || '1');
+        } else {
+          const nextScale = Math.max(0.55, Math.min(2.1, state.initialWinScale * (dist / state.initialTwoHandDist)));
+          setWindowScale(state.activeWin, nextScale);
+          showBadge(`ZOOM 2 MÃOS: ${Math.round(nextScale * 100)}%`);
+        }
+      } else {
+        state.twoHandZooming = false;
+      }
+    }
+
+    function stopHandDrag(h) {
+      if (h.grabbedWin) {
+        const phys = getOrCreatePhysics(h.grabbedWin);
+        phys.angularVel += (Math.random() > 0.5 ? 1 : -1) * 4.5;
+        h.grabbedWin.classList.remove('swinging');
+        h.grabbedWin = null;
+      }
+      h.isDraggingWin = false;
+    }
+
+    // Desenho completo do esqueletinho das mãos
+    function drawHandSkeleton(lm, mirrored, isPinching) {
+      const links = [
+        [0, 1], [1, 2], [2, 3], [3, 4],
+        [0, 5], [5, 6], [6, 7], [7, 8],
+        [5, 9], [9, 10], [10, 11], [11, 12],
+        [9, 13], [13, 14], [14, 15], [15, 16],
+        [13, 17], [17, 18], [18, 19], [19, 20],
+        [0, 17]
+      ];
+
+      oCtx.strokeStyle = isPinching ? 'rgba(34, 197, 94, 0.92)' : 'rgba(255, 255, 255, 0.85)';
+      oCtx.lineWidth = 2.4;
+      oCtx.lineCap = 'round';
+
+      links.forEach(([a, b]) => {
+        const ax = (mirrored ? 1 - lm[a].x : lm[a].x) * overlayCanvas.width;
+        const ay = lm[a].y * overlayCanvas.height;
+        const bx = (mirrored ? 1 - lm[b].x : lm[b].x) * overlayCanvas.width;
+        const by = lm[b].y * overlayCanvas.height;
+
+        oCtx.beginPath();
+        oCtx.moveTo(ax, ay);
+        oCtx.lineTo(bx, by);
+        oCtx.stroke();
+      });
+
+      for (let idx = 0; idx < lm.length; idx++) {
+        const px = (mirrored ? 1 - lm[idx].x : lm[idx].x) * overlayCanvas.width;
+        const py = lm[idx].y * overlayCanvas.height;
+        const isPinchTip = (idx === 4 || idx === 8);
+
+        oCtx.beginPath();
+        oCtx.arc(px, py, isPinchTip ? 4.8 : 3.2, 0, Math.PI * 2);
+        oCtx.fillStyle = isPinchTip ? '#22c55e' : '#ffffff';
+        oCtx.fill();
+        oCtx.lineWidth = 1.2;
+        oCtx.strokeStyle = '#09090b';
+        oCtx.stroke();
+      }
+    }
+
+    /* =========================================================================
+       FÍSICA PENDURADA BALANÇANDO
+       ========================================================================= */
+    function getOrCreatePhysics(win) {
+      if (!windowPhysics.has(win.id)) {
+        windowPhysics.set(win.id, { angle: 0, angularVel: 0, scale: 1 });
+      }
+      return windowPhysics.get(win.id);
+    }
+
+    function setWindowScale(win, scale) {
+      win.dataset.scale = scale.toFixed(2);
+      const phys = getOrCreatePhysics(win);
+      phys.scale = scale;
+    }
+
+    function updateSwingingWindows() {
+      document.querySelectorAll('.vr-window').forEach(win => {
+        const phys = getOrCreatePhysics(win);
+        const isHeld = win.classList.contains('swinging');
+        const stiffness = isHeld ? 0.08 : 0.14;
+        const damping = isHeld ? 0.86 : 0.90;
+        const accel = -stiffness * phys.angle;
+        phys.angularVel = (phys.angularVel + accel) * damping;
+        phys.angle += phys.angularVel;
+        phys.angle = Math.max(-24, Math.min(24, phys.angle));
+
+        const scale = parseFloat(win.dataset.scale || phys.scale || '1');
+        win.style.transform = `scale(${scale}) rotate(${phys.angle.toFixed(2)}deg)`;
       });
     }
 
-    function processarCliqueItem(item) {
-      if (item.tipo === 'pizza') {
-        abrirModalPizza(item);
-      } else if (item.tipo === 'refeicao') {
-        abrirModalRefeicao(item);
-      } else if (item.tipo === 'suco') {
-        abrirModalSuco();
-      } else {
-        abrirModalSimples(item);
-      }
+    function focusWin(win) {
+      document.querySelectorAll('.vr-window').forEach(w => (w.style.zIndex = 12));
+      state.zCounter++;
+      win.style.zIndex = state.zCounter;
+      state.activeWin = win;
     }
 
-    function adicionarItemComanda(nome, preco, obs = '') {
-      if (!mesasData[mesaAtiva]) mesasData[mesaAtiva] = { status: 'livre', itens: [] };
-      if (mesasData[mesaAtiva].status === 'fechada') {
-        mesasData[mesaAtiva].status = 'aberta';
-      } else if (mesasData[mesaAtiva].status === 'livre') {
-        mesasData[mesaAtiva].status = 'aberta';
-      }
-
-      const novo = {
-        idUnico: Date.now() + Math.random(),
-        nome: obs ? `${nome} [${obs}]` : nome,
-        preco: parseFloat(preco) || 0,
-        hora: new Date().toLocaleTimeString("pt-BR", { hour: '2-digit', minute: '2-digit' }),
-        impresso: false
-      };
-      mesasData[mesaAtiva].itens.push(novo);
-      salvarMesas();
-      atualizarListaComanda();
+    function enableTouchDrag(win) {
+      const handles = win.querySelectorAll('.vr-win-bar, .vr-grab-footer');
+      handles.forEach(h => {
+        let dragging = false;
+        let ox = 0, oy = 0, lastX = 0;
+        h.addEventListener('pointerdown', (e) => {
+          if (e.target.closest('button')) return;
+          dragging = true;
+          focusWin(win);
+          win.classList.add('swinging');
+          ox = e.clientX - win.offsetLeft;
+          oy = e.clientY - win.offsetTop;
+          lastX = e.clientX;
+          h.setPointerCapture(e.pointerId);
+        });
+        h.addEventListener('pointermove', (e) => {
+          if (!dragging) return;
+          win.style.left = `${e.clientX - ox}px`;
+          win.style.top = `${e.clientY - oy}px`;
+          const phys = getOrCreatePhysics(win);
+          phys.angularVel += -(e.clientX - lastX) * 0.35;
+          lastX = e.clientX;
+        });
+        h.addEventListener('pointerup', (e) => {
+          dragging = false;
+          win.classList.remove('swinging');
+          h.releasePointerCapture(e.pointerId);
+        });
+      });
+      win.addEventListener('pointerdown', () => focusWin(win));
     }
 
-    function atualizarListaComanda() {
-      const lista = document.getElementById('lista-pedidos-mesa');
-      const badgeStatus = document.getElementById('comanda-badge-status');
-      const btnFechar = document.getElementById('btn-fechar-mesa');
-      const btnPagar = document.getElementById('btn-confirmar-pagamento');
-      lista.innerHTML = '';
-      
-      const mesa = mesasData[mesaAtiva] || { status: 'livre', itens: [] };
-      const itens = mesa.itens || [];
-      let subtotal = 0;
-
-      if (mesa.status === 'fechada') {
-        badgeStatus.innerText = 'Aguardando Pagamento';
-        badgeStatus.className = 'badge-status badge-pendente';
-        badgeStatus.style.background = '#ebf5fb';
-        badgeStatus.style.color = '#2980b9';
-        btnFechar.innerText = '🔄 Re-imprimir Fechamento de Mesa';
-        btnPagar.style.display = 'block';
-      } else if (mesa.status === 'aberta') {
-        badgeStatus.innerText = 'Aberta / Em Atendimento';
-        badgeStatus.className = 'badge-status badge-impresso';
-        badgeStatus.style.background = '#d4edda';
-        badgeStatus.style.color = '#155724';
-        btnFechar.innerText = '📄 Imprimir Conta & Fechar Mesa (Aguardar Pgto)';
-        btnPagar.style.display = 'none';
-      } else {
-        badgeStatus.innerText = 'Livre';
-        badgeStatus.className = 'badge-status';
-        badgeStatus.style.background = '#eee';
-        badgeStatus.style.color = '#666';
-        btnFechar.innerText = '📄 Imprimir Conta & Fechar Mesa (Aguardar Pgto)';
-        btnPagar.style.display = 'none';
+    function createWin({ id, title, x, y, html }) {
+      const existing = document.getElementById(`vrwin-${id}`);
+      if (existing) {
+        focusWin(existing);
+        return existing;
       }
+      const win = document.createElement('div');
+      win.className = 'vr-window';
+      win.id = `vrwin-${id}`;
+      win.dataset.scale = '1';
+      win.style.left = `${x ?? Math.max(16, window.innerWidth * 0.25)}px`;
+      win.style.top = `${y ?? Math.max(54, window.innerHeight * 0.16)}px`;
 
-      if (itens.length === 0) {
-        lista.innerHTML = '<li style="color:var(--tab-text);">Nenhum item lançado nesta mesa.</li>';
-      }
-
-      itens.forEach((it, idx) => {
-        subtotal += it.preco;
-        const li = document.createElement('li');
-        li.innerHTML = `
-          <div>
-            <strong>${it.nome}</strong>
-            <div style="font-size:0.75rem; color:var(--tab-text);">${it.hora}</div>
+      win.innerHTML = `
+        <div class="vr-win-bar">
+          <div class="vr-win-title"><span class="vr-dot"></span>${title}</div>
+          <div class="vr-win-actions">
+            <button class="vr-win-btn btn-zoom-out" title="Diminuir">−</button>
+            <button class="vr-win-btn btn-zoom-in" title="Aumentar">+</button>
+            <button class="vr-win-btn btn-close" title="Fechar">✕</button>
           </div>
-          <div style="text-align:right; display:flex; align-items:center; gap:6px;">
-            <div>
-              <div>R$ ${it.preco.toFixed(2)}</div>
-              <span class="badge-status ${it.impresso ? 'badge-impresso' : 'badge-pendente'}">
-                ${it.impresso ? 'Impresso' : 'Novo'}
-              </span>
+        </div>
+        <div class="vr-win-body">${html}</div>
+        <div class="vr-grab-footer"><div class="vr-grab-pill"></div></div>
+      `;
+
+      spatialWorld.appendChild(win);
+      getOrCreatePhysics(win);
+      focusWin(win);
+      enableTouchDrag(win);
+
+      win.querySelector('.btn-close').addEventListener('click', () => {
+        if (state.activeWin === win) state.activeWin = null;
+        windowPhysics.delete(win.id);
+        win.remove();
+      });
+
+      win.querySelector('.btn-zoom-in').addEventListener('click', () => {
+        const cur = parseFloat(win.dataset.scale || '1');
+        setWindowScale(win, Math.min(2.1, cur + 0.15));
+      });
+
+      win.querySelector('.btn-zoom-out').addEventListener('click', () => {
+        const cur = parseFloat(win.dataset.scale || '1');
+        setWindowScale(win, Math.max(0.55, cur - 0.15));
+      });
+
+      return win;
+    }
+
+    // Avaliador seguro de expressão matemática para a calculadora
+    function safeCalculate(expression) {
+      const sanitized = expression.replace(/[^0-9+\-*/.]/g, '');
+      if (!sanitized || /[+\-*/.]$/.test(sanitized)) return 'Erro';
+      const tokens = sanitized.match(/(\d+\.?\d*|\.\d+|[+\-*/])/g);
+      if (!tokens) return 'Erro';
+
+      // Multiplica e divide primeiro
+      const stack = [];
+      let i = 0;
+      while (i < tokens.length) {
+        const t = tokens[i];
+        if (t === '*' || t === '/') {
+          const prev = parseFloat(stack.pop());
+          const next = parseFloat(tokens[i + 1]);
+          if (isNaN(prev) || isNaN(next) || (t === '/' && next === 0)) return 'Erro';
+          stack.push(t === '*' ? prev * next : prev / next);
+          i += 2;
+        } else {
+          stack.push(t);
+          i++;
+        }
+      }
+
+      // Soma e subtrai
+      let result = parseFloat(stack[0]);
+      if (isNaN(result)) return 'Erro';
+      for (let j = 1; j < stack.length; j += 2) {
+        const op = stack[j];
+        const val = parseFloat(stack[j + 1]);
+        if (isNaN(val)) return 'Erro';
+        if (op === '+') result += val;
+        if (op === '-') result -= val;
+      }
+      return Number.isInteger(result) ? String(result) : String(Number(result.toFixed(6)));
+    }
+
+    function openWindowApp(name) {
+      if (name === 'browser') {
+        const win = createWin({
+          id: 'browser',
+          title: 'Navegador VR',
+          x: Math.max(18, window.innerWidth * 0.08),
+          y: 54,
+          html: `
+            <div class="row">
+              <input class="input-box" id="url-input" value="https://pt.m.wikipedia.org" placeholder="Digite site ou busca..." />
+              <button class="btn-go" id="url-go">IR</button>
             </div>
-            <button class="btn-item-acao" title="Editar Item" onclick="abrirModalEditarItem(${idx})">✏️</button>
-            <button class="btn-item-acao" title="Excluir Item" onclick="excluirItemComanda(${idx})">❌</button>
-          </div>
-        `;
-        lista.appendChild(li);
-      });
-
-      const taxa = subtotal * 0.10;
-      const total = subtotal + taxa;
-
-      document.getElementById('subtotal-mesa').innerText = `Subtotal: R$ ${subtotal.toFixed(2)}`;
-      document.getElementById('taxa-mesa').innerText = `Taxa de Serviço (10%): R$ ${taxa.toFixed(2)}`;
-      document.getElementById('total-mesa').innerText = `Total: R$ ${total.toFixed(2)}`;
-    }
-
-    function abrirModalPizza(itemBase) {
-      document.getElementById('pizza-obs').value = '';
-      document.getElementById('modal-pizza').style.display = 'flex';
-      renderizarSeletoresSabores(itemBase);
-    }
-    function fecharModalPizza() { document.getElementById('modal-pizza').style.display = 'none'; }
-
-    function renderizarSeletoresSabores(itemBase = null) {
-      const qtd = parseInt(document.getElementById('pizza-qtd-sabores').value);
-      const container = document.getElementById('container-selecao-sabores');
-      container.innerHTML = '';
-      const pizzas = cardapio.filter(i => i.tipo === 'pizza');
-
-      for (let i = 1; i <= qtd; i++) {
-        const div = document.createElement('div');
-        div.className = 'form-group';
-        div.innerHTML = `
-          <label>Sabor ${i} (1/${qtd}):</label>
-          <select class="form-control select-sabor-pizza" onchange="recalcularValorPizza()">
-            ${pizzas.map(p => `
-              <option value="${p.id}" ${itemBase && itemBase.id === p.id && i === 1 ? 'selected' : ''}>
-                ${p.nome}
-              </option>
-            `).join('')}
-          </select>
-        `;
-        container.appendChild(div);
-      }
-      recalcularValorPizza();
-    }
-
-    function recalcularValorPizza() {
-      const tam = document.getElementById('pizza-tamanho').value;
-      const borda = document.getElementById('pizza-borda').value;
-      const selects = document.querySelectorAll('.select-sabor-pizza');
-      const frac = 1 / selects.length;
-      let totalCalculado = 0;
-
-      selects.forEach(sel => {
-        const prod = cardapio.find(p => p.id == sel.value);
-        if (prod && prod.precos && prod.precos[tam]) {
-          totalCalculado += (prod.precos[tam] * frac);
-        }
-      });
-
-      if (borda !== 'sem' && bordasPreco[borda]) {
-        totalCalculado += bordasPreco[borda][tam];
+            <div class="row">
+              <button class="btn-mini" data-u="https://pt.m.wikipedia.org">Wikipedia</button>
+              <button class="btn-mini" data-u="https://duckduckgo.com/?q=Storm+VR">Busca</button>
+              <button class="btn-mini" id="url-ext">Abrir Aba ↗</button>
+            </div>
+            <iframe class="frame-view" id="url-frame" src="https://pt.m.wikipedia.org"></iframe>
+          `
+        });
+        const inp = win.querySelector('#url-input');
+        const fr = win.querySelector('#url-frame');
+        const go = (val) => {
+          let u = val.trim();
+          if (!u) return;
+          if (!u.startsWith('http://') && !u.startsWith('https://')) {
+            u = u.includes('.') && !u.includes(' ') ? 'https://' + u : `https://duckduckgo.com/?q=${encodeURIComponent(u)}`;
+          }
+          inp.value = u;
+          fr.src = u;
+        };
+        win.querySelector('#url-go').addEventListener('click', () => go(inp.value));
+        inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(inp.value); });
+        win.querySelectorAll('[data-u]').forEach(b => b.addEventListener('click', () => go(b.dataset.u)));
+        win.querySelector('#url-ext').addEventListener('click', () => window.open(inp.value, '_blank'));
       }
 
-      document.getElementById('pizza-valor-calculado').innerText = `Total: R$ ${totalCalculado.toFixed(2)}`;
-    }
-
-    function confirmarPizza() {
-      const tam = document.getElementById('pizza-tamanho').value.toUpperCase();
-      const massa = document.getElementById('pizza-massa').value;
-      const borda = document.getElementById('pizza-borda').value;
-      const obs = document.getElementById('pizza-obs').value.trim();
-      const selects = document.querySelectorAll('.select-sabor-pizza');
-      const frac = 1 / selects.length;
-      let totalCalculado = 0;
-      let nomes = [];
-
-      selects.forEach(sel => {
-        const prod = cardapio.find(p => p.id == sel.value);
-        if (prod) {
-          totalCalculado += (prod.precos[tam.toLowerCase()] * frac);
-          nomes.push(prod.nome);
-        }
-      });
-
-      let complementos = [massa];
-      if (borda !== 'sem') {
-        totalCalculado += bordasPreco[borda][tam.toLowerCase()];
-        complementos.push(`Borda ${borda.toUpperCase()}`);
-      }
-      if (obs) {
-        complementos.push(obs);
-      }
-
-      const nomeFinal = `Pizza ${tam} (${nomes.join(' / ')})`;
-      adicionarItemComanda(nomeFinal, totalCalculado, complementos.join(', '));
-      fecharModalPizza();
-    }
-
-    function abrirModalRefeicao(item) {
-      itemSelecionadoRefeicao = item;
-      document.getElementById('modal-refeicao-titulo').innerText = item.nome;
-      document.getElementById('modal-refeicao').style.display = 'flex';
-      atualizarPrecoRefeicaoModal();
-    }
-    function fecharModalRefeicao() { document.getElementById('modal-refeicao').style.display = 'none'; }
-
-    function atualizarPrecoRefeicaoModal() {
-      const tam = document.getElementById('refeicao-tamanho').value;
-      const preco = itemSelecionadoRefeicao.precos[tam];
-      document.getElementById('refeicao-valor-calculado').innerText = `Total: R$ ${preco.toFixed(2)}`;
-    }
-
-    function confirmarRefeicao() {
-      const tam = document.getElementById('refeicao-tamanho').value.toUpperCase();
-      const arroz = document.getElementById('refeicao-arroz').value;
-      const obs = document.getElementById('refeicao-obs').value.trim();
-      const preco = itemSelecionadoRefeicao.precos[tam.toLowerCase()];
-      const compl = obs ? `${arroz}, ${obs}` : arroz;
-
-      adicionarItemComanda(`${itemSelecionadoRefeicao.nome} (${tam})`, preco, compl);
-      fecharModalRefeicao();
-      document.getElementById('refeicao-obs').value = '';
-    }
-
-    function abrirModalSuco() { 
-      document.getElementById('suco-obs').value = '';
-      document.getElementById('modal-suco').style.display = 'flex'; 
-    }
-    function fecharModalSuco() { document.getElementById('modal-suco').style.display = 'none'; }
-    function confirmarSuco() {
-      const fruta = document.getElementById('suco-fruta').value;
-      const obs = document.getElementById('suco-obs').value.trim();
-      const [tipoNome, precoStr] = document.getElementById('suco-tipo').value.split('|');
-      adicionarItemComanda(`Suco de ${fruta} (${tipoNome})`, parseFloat(precoStr), obs);
-      fecharModalSuco();
-    }
-
-    function abrirModalSimples(item) {
-      itemSelecionadoSimples = item;
-      document.getElementById('modal-simples-titulo').innerText = item.nome;
-      document.getElementById('simples-obs').value = '';
-      document.getElementById('simples-valor-calculado').innerText = `Total: R$ ${(item.preco || 0).toFixed(2)}`;
-      document.getElementById('modal-simples').style.display = 'flex';
-    }
-    function fecharModalSimples() {
-      itemSelecionadoSimples = null;
-      document.getElementById('modal-simples').style.display = 'none';
-    }
-    function confirmarItemSimples() {
-      if (!itemSelecionadoSimples) return;
-      const obs = document.getElementById('simples-obs').value.trim();
-      adicionarItemComanda(itemSelecionadoSimples.nome, itemSelecionadoSimples.preco || 0, obs);
-      fecharModalSimples();
-    }
-
-    function abrirModalEditarItem(idx) {
-      const item = mesasData[mesaAtiva].itens[idx];
-      if (!item) return;
-      document.getElementById('edit-item-index').value = idx;
-      document.getElementById('edit-item-nome').value = item.nome;
-      document.getElementById('edit-item-preco').value = item.preco;
-      document.getElementById('modal-editar-item').style.display = 'flex';
-    }
-    function fecharModalEditarItem() {
-      document.getElementById('modal-editar-item').style.display = 'none';
-    }
-    function salvarEdicaoItemMesa() {
-      const idx = parseInt(document.getElementById('edit-item-index').value);
-      const novoNome = document.getElementById('edit-item-nome').value.trim();
-      const novoPreco = parseFloat(document.getElementById('edit-item-preco').value);
-
-      if (!novoNome || isNaN(novoPreco)) {
-        alert("Preencha os dados corretamente.");
-        return;
+      if (name === 'calc') {
+        const win = createWin({
+          id: 'calc',
+          title: 'Calculadora',
+          x: Math.max(20, window.innerWidth * 0.56),
+          y: 56,
+          html: `
+            <div class="calc-disp" id="calc-out">0</div>
+            <div class="calc-grid">
+              <button class="calc-btn">7</button><button class="calc-btn">8</button><button class="calc-btn">9</button><button class="calc-btn">/</button>
+              <button class="calc-btn">4</button><button class="calc-btn">5</button><button class="calc-btn">6</button><button class="calc-btn">*</button>
+              <button class="calc-btn">1</button><button class="calc-btn">2</button><button class="calc-btn">3</button><button class="calc-btn">-</button>
+              <button class="calc-btn">C</button><button class="calc-btn">0</button><button class="calc-btn">=</button><button class="calc-btn">+</button>
+            </div>
+          `
+        });
+        let exp = '';
+        const out = win.querySelector('#calc-out');
+        win.querySelectorAll('.calc-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const v = btn.textContent;
+            if (v === 'C') {
+              exp = '';
+              out.textContent = '0';
+            } else if (v === '=') {
+              const res = safeCalculate(exp);
+              out.textContent = res;
+              exp = res === 'Erro' ? '' : res;
+            } else {
+              exp += v;
+              out.textContent = exp;
+            }
+          });
+        });
       }
 
-      mesasData[mesaAtiva].itens[idx].nome = novoNome;
-      mesasData[mesaAtiva].itens[idx].preco = novoPreco;
-      salvarMesas();
-      atualizarListaComanda();
-      fecharModalEditarItem();
+      if (name === 'notes') {
+        const saved = localStorage.getItem('storm_vr_pinch_notes') || 'Pinçe com o polegar e indicador: a bolinha fica verde e clica!';
+        const win = createWin({
+          id: 'notes',
+          title: 'Notas Espaciais',
+          x: Math.max(20, window.innerWidth * 0.52),
+          y: 62,
+          html: `<textarea class="note-box" id="note-txt">${saved}</textarea>`
+        });
+        win.querySelector('#note-txt').addEventListener('input', (e) => {
+          localStorage.setItem('storm_vr_pinch_notes', e.target.value);
+        });
+      }
 
-      // Re-imprime com o aviso de reimpressão
-      imprimirItemReimpresso(mesasData[mesaAtiva].itens[idx]);
-    }
+      if (name === 'cinema') {
+        const win = createWin({
+          id: 'cinema',
+          title: 'Tela Cinema',
+          x: Math.max(18, window.innerWidth * 0.14),
+          y: 58,
+          html: `
+            <div class="row">
+              <input class="input-box" id="yt-input" placeholder="Link ou ID do YouTube..." />
+              <button class="btn-go" id="yt-go">Abrir</button>
+            </div>
+            <iframe class="frame-view" id="yt-frame" style="background:#000;" src="https://www.youtube.com/embed/jfKfPfyJRdk" allow="autoplay; encrypted-media; fullscreen"></iframe>
+          `
+        });
+        win.querySelector('#yt-go').addEventListener('click', () => {
+          const val = win.querySelector('#yt-input').value.trim();
+          const m = val.match(/(?:v=|youtu\.be\/|embed\/)([a-zA-Z0-9_-]{11})/);
+          const id = m ? m[1] : val;
+          if (id) win.querySelector('#yt-frame').src = `https://www.youtube.com/embed/${id}?autoplay=1`;
+        });
+      }
 
-    function excluirItemComanda(idx) {
-      if (confirm("Deseja realmente remover este item da mesa?")) {
-        mesasData[mesaAtiva].itens.splice(idx, 1);
-        if (mesasData[mesaAtiva].itens.length === 0) {
-          mesasData[mesaAtiva].status = 'livre';
-        }
-        salvarMesas();
-        atualizarListaComanda();
+      if (name === 'clock') {
+        const win = createWin({
+          id: 'clock',
+          title: 'Relógio & Cronômetro',
+          x: Math.max(20, window.innerWidth * 0.55),
+          y: 64,
+          html: `
+            <div style="text-align:center; font-size:26px; font-weight:800; font-family:monospace; padding:6px 0;" id="vr-clock-now">00:00:00</div>
+            <div style="text-align:center; font-size:16px; font-family:monospace; color:#a1a1aa;" id="vr-sw">00:00.0</div>
+            <div class="row" style="justify-content:center; margin-top:4px;">
+              <button class="btn-go" id="sw-toggle">Iniciar</button>
+              <button class="btn-mini" id="sw-reset">Zerar</button>
+            </div>
+          `
+        });
+        let running = false, elapsed = 0, lastT = 0;
+        const swEl = win.querySelector('#vr-sw');
+        const btnTog = win.querySelector('#sw-toggle');
+        btnTog.addEventListener('click', () => {
+          running = !running;
+          btnTog.textContent = running ? 'Pausar' : 'Iniciar';
+          lastT = performance.now();
+        });
+        win.querySelector('#sw-reset').addEventListener('click', () => {
+          running = false;
+          elapsed = 0;
+          btnTog.textContent = 'Iniciar';
+          swEl.textContent = '00:00.0';
+        });
+        const tick = (now) => {
+          if (!document.body.contains(win)) return;
+          const d = new Date();
+          win.querySelector('#vr-clock-now').textContent = d.toLocaleTimeString('pt-BR');
+          if (running) {
+            elapsed += now - lastT;
+            lastT = now;
+            swEl.textContent = `${(elapsed / 1000).toFixed(1)}s`;
+          }
+          requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      }
+
+      if (name === 'motion') {
+        createWin({
+          id: 'motion',
+          title: 'Status Câmera & Mãos',
+          x: Math.max(20, window.innerWidth * 0.54),
+          y: 62,
+          html: `
+            <div class="stat-line"><span>Status Câmera</span><strong id="cam-stat">${state.camError}</strong></div>
+            <div class="stat-line"><span>Mão 1 (M1)</span><strong id="m1-stat">Buscando</strong></div>
+            <div class="stat-line"><span>Mão 2 (M2)</span><strong id="m2-stat">Buscando</strong></div>
+          `
+        });
       }
     }
 
-    function limparMesaTotal() {
-      if (!mesaAtiva) return;
-      if (confirm(`Deseja limpar todos os itens e abrir a Mesa ${mesaAtiva} novamente?`)) {
-        mesasData[mesaAtiva] = { status: 'livre', itens: [] };
-        salvarMesas();
-        atualizarListaComanda();
-        alert(`Mesa ${mesaAtiva} foi limpa e está pronta para uso!`);
-        voltarParaMesas();
-      }
-    }
+    function loopRender() {
+      state.yaw += (state.targetYaw - state.yaw) * 0.14;
+      state.pitch += (state.targetPitch - state.pitch) * 0.14;
 
-    function imprimirNovosItens() {
-      const mesa = mesasData[mesaAtiva] || { status: 'livre', itens: [] };
-      const novos = (mesa.itens || []).filter(i => !i.impresso);
-      if (novos.length === 0) {
-        alert("Nenhum novo item pendente para impressão.");
-        return;
+      spatialWorld.style.transform = `translate3d(${state.yaw * 5}px, ${state.pitch * 4}px, 0px)`;
+
+      if (camera3D && renderer3D) {
+        camera3D.rotation.order = 'YXZ';
+        camera3D.rotation.y = THREE.MathUtils.degToRad(state.yaw);
+        camera3D.rotation.x = THREE.MathUtils.degToRad(-state.pitch);
+        renderer3D.render(scene, camera3D);
       }
 
-      let cupom = `
-        <div style="text-align:center;">
-          ================================<br>
-          <strong>PEDIDO / COZINHA</strong><br>
-          <strong>MESA: ${mesaAtiva}</strong><br>
-          ${new Date().toLocaleString("pt-BR")}<br>
-          ================================<br>
-        </div>
-        <div style="margin: 8px 0;">
-      `;
-      novos.forEach(it => {
-        cupom += `
-          <div class="cupom-item">
-            <strong>1x ${it.nome}</strong>
-            <div>R$ ${it.preco.toFixed(2)}</div>
-          </div>
-        `;
-      });
-      cupom += `</div>================================`;
+      updateSwingingWindows();
 
-      document.getElementById('area-cupom').innerHTML = cupom;
-      window.print();
+      const cSt = document.getElementById('cam-stat');
+      const m1St = document.getElementById('m1-stat');
+      const m2St = document.getElementById('m2-stat');
+      if (cSt) cSt.textContent = state.camError;
+      if (m1St) m1St.textContent = !state.hands[0].active ? 'Fora' : (state.hands[0].confirmedPinch ? 'PINÇANDO (VERDE)' : 'Aberta');
+      if (m2St) m2St.textContent = !state.hands[1].active ? 'Fora' : (state.hands[1].confirmedPinch ? 'PINÇANDO (VERDE)' : 'Aberta');
 
-      novos.forEach(i => i.impresso = true);
-      salvarMesas();
-      atualizarListaComanda();
+      requestAnimationFrame(loopRender);
     }
 
-    function imprimirItemReimpresso(it) {
-      let cupom = `
-        <div style="text-align:center;">
-          ================================<br>
-          <strong>*** REIMPRESSÃO ***</strong><br>
-          <strong>MESA: ${mesaAtiva}</strong><br>
-          ${new Date().toLocaleString("pt-BR")}<br>
-          ================================<br>
-        </div>
-        <div style="margin: 8px 0;">
-          <div class="cupom-item">
-            <strong>1x ${it.nome}</strong>
-            <div>R$ ${it.preco.toFixed(2)}</div>
-          </div>
-        </div>
-        ================================<br>
-        <div style="text-align:center;">* Item Alterado / Reenviado *</div>
-      `;
-
-      document.getElementById('area-cupom').innerHTML = cupom;
-      window.print();
-    }
-
-    function fecharMesaEImprimir() {
-      const mesa = mesasData[mesaAtiva] || { status: 'livre', itens: [] };
-      const itens = mesa.itens || [];
-      if (itens.length === 0) {
-        alert("A mesa está vazia.");
-        return;
+    async function loopVision() {
+      if (videoEl.readyState >= 2 && !busyVision) {
+        busyVision = true;
+        try {
+          if (state.handsOn && handsModel) {
+            await handsModel.send({ image: videoEl });
+          }
+        } catch (e) {}
+        busyVision = false;
       }
-
-      const subtotal = itens.reduce((acc, it) => acc + it.preco, 0);
-      const taxa = subtotal * 0.10;
-      const total = subtotal + taxa;
-      const dataHora = new Date().toLocaleString("pt-BR");
-
-      let cupom = `
-        <div style="text-align:center;">
-          ================================<br>
-          <strong>FECHAR MESA</strong><br>
-          <strong>MESA: ${mesaAtiva}</strong><br>
-          Data: ${dataHora}<br>
-          ================================<br>
-        </div>
-        <div style="margin: 8px 0;">
-      `;
-      itens.forEach(it => {
-        cupom += `
-          <div class="cupom-item">
-            <strong>${it.nome}</strong>
-            <div>R$ ${it.preco.toFixed(2)}</div>
-          </div>
-        `;
-      });
-      cupom += `
-        </div>
-        --------------------------------<br>
-        <div>SUBTOTAL: R$ ${subtotal.toFixed(2)}</div>
-        <div>TAXA DE SERVIÇO (10%): R$ ${taxa.toFixed(2)}</div>
-        <div style="text-align:right; font-weight:bold; font-size:13px; margin-top:4px;">
-          TOTAL A PAGAR: R$ ${total.toFixed(2)}
-        </div>
-        ================================<br>
-        <div style="text-align:center;">Aguardando Pagamento</div>
-      `;
-
-      document.getElementById('area-cupom').innerHTML = cupom;
-      window.print();
-
-      mesasData[mesaAtiva].status = 'fechada';
-      salvarMesas();
-      atualizarListaComanda();
-      alert(`Mesa ${mesaAtiva} enviada para fechamento! Marcada como Aguardando Pagamento (Azul).`);
+      requestAnimationFrame(loopVision);
     }
 
-    function confirmarPagamentoMesa() {
-      const mesa = mesasData[mesaAtiva] || { status: 'livre', itens: [] };
-      const itens = mesa.itens || [];
-      if (itens.length === 0) return;
+    // Ações do Menu Rápido VR
+    document.getElementById('fab-browser').addEventListener('click', () => {
+      openWindowApp('browser');
+      hideFloatingAction();
+    });
 
-      if (!confirm(`Confirmar o recebimento e pagamento total da Mesa ${mesaAtiva}? A mesa será liberada.`)) return;
+    document.getElementById('fab-calc').addEventListener('click', () => {
+      openWindowApp('calc');
+      hideFloatingAction();
+    });
 
-      const subtotal = itens.reduce((acc, it) => acc + it.preco, 0);
-      const taxa = subtotal * 0.10;
-      const total = subtotal + taxa;
-      const dataHora = new Date().toLocaleString("pt-BR");
+    document.getElementById('fab-notes').addEventListener('click', () => {
+      openWindowApp('notes');
+      hideFloatingAction();
+    });
 
-      historicoVendas.push({
-        mesa: mesaAtiva,
-        dataHora: dataHora,
-        subtotal: subtotal,
-        taxa: taxa,
-        total: total,
-        itens: [...itens]
-      });
-      salvarHistorico();
-
-      mesasData[mesaAtiva] = { status: 'livre', itens: [] };
-      salvarMesas();
-
-      alert(`Pagamento da Mesa ${mesaAtiva} concluído com sucesso! Registrado no Histórico.`);
-      voltarParaMesas();
-    }
-
-    function renderizarAdminCardapio() {
-      const container = document.getElementById('lista-admin-cardapio');
-      container.innerHTML = '';
-      cardapio.forEach(item => {
-        const div = document.createElement('div');
-        div.style = "display:flex; justify-content:space-between; align-items:center; padding:8px 0; border-bottom:1px solid var(--border-color); font-size:0.85rem;";
-        div.innerHTML = `
-          <div>
-            <strong>${item.nome}</strong> [${item.categoria}]<br>
-            <span>Tipo: ${item.tipo}</span>
-          </div>
-          <div>
-            <button style="padding:4px 8px; margin-right:4px; background:#2980b9; color:#fff; border:none; border-radius:4px;" onclick="carregarEdicaoAdmin(${item.id})">Editar</button>
-            <button style="padding:4px 8px; background:#e74c3c; color:#fff; border:none; border-radius:4px;" onclick="excluirProdutoAdmin(${item.id})">Excluir</button>
-          </div>
-        `;
-        container.appendChild(div);
-      });
-    }
-
-    function salvarProdutoAdmin() {
-      const id = document.getElementById('admin-item-id').value;
-      const nome = document.getElementById('admin-nome').value.trim();
-      const categoria = document.getElementById('admin-categoria').value.trim();
-      const preco = parseFloat(document.getElementById('admin-preco').value) || 0;
-      const precoP = parseFloat(document.getElementById('admin-preco-p').value) || 0;
-      const precoG = parseFloat(document.getElementById('admin-preco-g').value) || 0;
-      const precoGG = parseFloat(document.getElementById('admin-preco-gg').value) || 0;
-      const tipo = document.getElementById('admin-tipo').value;
-
-      if (!nome || !categoria) {
-        alert("Preencha o nome e a categoria.");
-        return;
+    document.getElementById('fab-zoom-in').addEventListener('click', () => {
+      if (state.activeWin) {
+        const cur = parseFloat(state.activeWin.dataset.scale || '1');
+        setWindowScale(state.activeWin, Math.min(2.1, cur + 0.15));
       }
+      hideFloatingAction();
+    });
 
-      let objetoItem = { id: id ? parseInt(id) : Date.now(), nome, categoria, tipo };
+    document.getElementById('fab-zoom-out').addEventListener('click', () => {
+      if (state.activeWin) {
+        const cur = parseFloat(state.activeWin.dataset.scale || '1');
+        setWindowScale(state.activeWin, Math.max(0.55, cur - 0.15));
+      }
+      hideFloatingAction();
+    });
 
-      if (tipo === 'pizza') {
-        objetoItem.precos = { p: precoP, g: precoG, gg: precoGG };
-      } else if (tipo === 'refeicao') {
-        objetoItem.precos = { p1: precoP || preco, p2: precoG || preco };
+    document.getElementById('fab-close').addEventListener('click', hideFloatingAction);
+
+    // Arraste de fundo por toque
+    document.getElementById('spatial-stage').addEventListener('pointerdown', (e) => {
+      if (e.target === document.getElementById('spatial-stage') || e.target === spatialWorld) {
+        hideFloatingAction();
+        state.panning = true;
+        state.panX = e.clientX;
+        state.panY = e.clientY;
+      }
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (!state.panning) return;
+      state.targetYaw += (e.clientX - state.panX) * 0.2;
+      state.targetPitch = Math.max(-40, Math.min(40, state.targetPitch - (e.clientY - state.panY) * 0.2));
+      state.panX = e.clientX;
+      state.panY = e.clientY;
+    });
+    window.addEventListener('pointerup', () => {
+      state.panning = false;
+    });
+
+    // Botões principais
+    document.getElementById('btn-enter-vr').addEventListener('click', async () => {
+      document.getElementById('start-overlay').style.display = 'none';
+      await enterLandscapeFullscreen();
+      init3D();
+      await initGyro();
+      await startCamera();
+      initHands();
+      openWindowApp('browser');
+      openWindowApp('calc');
+      loopRender();
+      loopVision();
+    });
+
+    document.getElementById('btn-exit-fullscreen').addEventListener('click', exitFullscreenMode);
+
+    document.getElementById('btn-cam').addEventListener('click', async () => {
+      if (!state.stream) {
+        await startCamera();
       } else {
-        objetoItem.preco = preco;
+        state.camOn = !state.camOn;
+        updateCamView();
       }
+    });
 
-      if (id) {
-        const index = cardapio.findIndex(p => p.id == id);
-        if (index !== -1) cardapio[index] = objetoItem;
-      } else {
-        cardapio.push(objetoItem);
+    document.getElementById('btn-facing').addEventListener('click', async (e) => {
+      state.facingMode = state.facingMode === 'environment' ? 'user' : 'environment';
+      e.target.textContent = state.facingMode === 'environment' ? 'Lente: Traseira' : 'Lente: Frontal';
+      await startCamera();
+    });
+
+    document.getElementById('btn-hands').addEventListener('click', (e) => {
+      state.handsOn = !state.handsOn;
+      e.target.classList.toggle('active', state.handsOn);
+      e.target.textContent = state.handsOn ? 'Sensor Mãos: ON' : 'Sensor Mãos: OFF';
+      if (!state.handsOn) {
+        cursorEls.forEach(c => (c.style.display = 'none'));
+        oCtx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
       }
+    });
 
-      salvarCardapio();
-      renderizarAdminCardapio();
-      limparFormAdmin();
-      alert("Produto salvo!");
-    }
+    document.getElementById('btn-center').addEventListener('click', () => {
+      state.baseAlpha = null;
+      state.baseBeta = null;
+      state.targetYaw = 0;
+      state.targetPitch = 0;
+      showBadge('CENTRALIZADO ✓');
+    });
 
-    function carregarEdicaoAdmin(id) {
-      const item = cardapio.find(p => p.id == id);
-      if (!item) return;
-      document.getElementById('admin-item-id').value = item.id;
-      document.getElementById('admin-nome').value = item.nome;
-      document.getElementById('admin-categoria').value = item.categoria;
-      document.getElementById('admin-tipo').value = item.tipo;
-      document.getElementById('admin-preco').value = item.preco || '';
-      document.getElementById('admin-preco-p').value = item.precos?.p || item.precos?.p1 || '';
-      document.getElementById('admin-preco-g').value = item.precos?.g || item.precos?.p2 || '';
-      document.getElementById('admin-preco-gg').value = item.precos?.gg || '';
-    }
-
-    function excluirProdutoAdmin(id) {
-      if (confirm("Excluir este item do cardápio?")) {
-        cardapio = cardapio.filter(p => p.id != id);
-        salvarCardapio();
-        renderizarAdminCardapio();
-      }
-    }
-
-    function limparFormAdmin() {
-      document.getElementById('admin-item-id').value = '';
-      document.getElementById('admin-nome').value = '';
-      document.getElementById('admin-categoria').value = '';
-      document.getElementById('admin-preco').value = '';
-      document.getElementById('admin-preco-p').value = '';
-      document.getElementById('admin-preco-g').value = '';
-      document.getElementById('admin-preco-gg').value = '';
-      document.getElementById('admin-tipo').value = 'simples';
-    }
-
-    function renderizarHistorico() {
-      const container = document.getElementById('lista-historico');
-      container.innerHTML = '';
-      if (historicoVendas.length === 0) {
-        container.innerHTML = '<p style="text-align:center; color:var(--tab-text);">Nenhuma venda finalizada.</p>';
-        return;
-      }
-      historicoVendas.slice().reverse().forEach(v => {
-        const div = document.createElement('div');
-        div.style = "background:var(--card-bg); padding:10px; border-radius:6px; margin-bottom:8px; border-left:4px solid #27ae60; font-size:0.85rem; border-top:1px solid var(--border-color); border-right:1px solid var(--border-color); border-bottom:1px solid var(--border-color);";
-        div.innerHTML = `
-          <div style="display:flex; justify-content:space-between; font-weight:bold;">
-            <span>Mesa ${v.mesa}</span>
-            <span style="color:#27ae60;">R$ ${v.total.toFixed(2)}</span>
-          </div>
-          <div style="color:var(--tab-text); font-size:0.75rem;">${v.dataHora}</div>
-          <div style="font-size:0.75rem; color:var(--tab-text);">Subtotal: R$ ${v.subtotal.toFixed(2)} | Taxa Serviço: R$ ${v.taxa.toFixed(2)}</div>
-          <div style="margin-top:4px; font-size:0.8rem;">${v.itens.map(i => i.nome).join(', ')}</div>
-        `;
-        container.appendChild(div);
-      });
-    }
-
-    function limparHistorico() {
-      if (confirm("Apagar todo o histórico permanentemente?")) {
-        historicoVendas = [];
-        salvarHistorico();
-        renderizarHistorico();
-      }
-    }
-
-    init();
+    document.querySelectorAll('.dock-btn').forEach(btn => {
+      btn.addEventListener('click', () => openWindowApp(btn.dataset.app));
+    });
   </script>
 </body>
 </html>
